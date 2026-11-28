@@ -104,7 +104,7 @@ export function PlayerStrip({ color, name, fen, settings, toMove, extra }: { col
 }
 
 /* ---------- move list (chess.com-style rows) ---------- */
-export interface PlyView { san: string; book?: boolean }
+export interface PlyView { san: string; book?: boolean; theory?: boolean }
 export function MoveList({ plies, cursor, onGoto, startPly = 0, future = true, empty = 'Make a move on the board or pick a book move.' }: { plies: PlyView[]; cursor: number; onGoto: (i: number) => void; startPly?: number; future?: boolean; empty?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -137,7 +137,9 @@ export function MoveList({ plies, cursor, onGoto, startPly = 0, future = true, e
       return (
         <button className={cls.join(' ')} onClick={() => onGoto(idx + 1)}>
           <Figurine san={p.san} />
-          {p.book && <span className="book-dot" title="Book move"><IconBook size={11} /></span>}
+          {p.book && (p.theory
+            ? <span className="book-dot theory" title="Master theory (beyond the named line)" />
+            : <span className="book-dot" title="Named book move"><IconBook size={11} /></span>)}
         </button>
       );
     };
@@ -178,3 +180,29 @@ export function Spinner() {
 export function EcoTag({ eco }: { eco: string }) {
   return <span className="eco">{eco}</span>;
 }
+
+/* ---------- white / draw / black score bar ---------- */
+export function ScoreBar({ white, draw, games, compact }: { white: number; draw: number; games?: number; compact?: boolean }) {
+  const black = Math.max(0, 100 - white - draw);
+  return (
+    <div className={'score-bar' + (compact ? ' compact' : '')} title={`White ${white}% · Draw ${draw}% · Black ${black}%${games ? ` · ${games.toLocaleString()} games` : ''}`}>
+      <i className="sb-w" style={{ width: white + '%' }}>{!compact && white >= 14 ? white + '%' : ''}</i>
+      <i className="sb-d" style={{ width: draw + '%' }}>{!compact && draw >= 14 ? draw + '%' : ''}</i>
+      <i className="sb-b" style={{ width: black + '%' }}>{!compact && black >= 14 ? black + '%' : ''}</i>
+    </div>
+  );
+}
+
+export function SectionHead({ title, meta, action }: { title: string; meta?: React.ReactNode; action?: React.ReactNode }) {
+  return (
+    <div className="section-head">
+      <div className="sh-text">
+        <span className="sh-title">{title}</span>
+        {meta && <span className="sh-meta">{meta}</span>}
+      </div>
+      {action}
+    </div>
+  );
+}
+
+export const fmtGames = (n: number) => (n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k' : String(n));

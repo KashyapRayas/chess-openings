@@ -5,6 +5,8 @@
   "type": "module",
   "scripts": {
     "data": "node scripts/build-data.mjs",
+    "data:stats": "zstd -dc games/*.pgn.zst | node scripts/build-theory.mjs",
+    "data:masters": "node scripts/fetch-masters.mjs",
     "dev": "vite",
     "build": "node scripts/build-data.mjs && tsc --noEmit && vite build",
     "preview": "vite preview"

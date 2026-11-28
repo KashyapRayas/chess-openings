@@ -7,11 +7,11 @@ import { IconHint, IconEye, IconReset, IconNext, IconExplore, IconRobot, IconTro
 import { useGame } from '../lib/game';
 import { href, go } from '../lib/router';
 import { useFavorites, useProgress, isMastered, type Progress } from '../lib/storage';
-import { play } from '../lib/sound';
+import { play, haptic } from '../lib/sound';
 import { POPULAR } from '../lib/descriptions';
 import { familyProgress } from './Library';
 import { splitName } from './Explorer';
-import type { Book, Family } from '../lib/book';
+import { CATEGORIES, type Book, type Category, type Family } from '../lib/book';
 
 interface DrillSet { title: string; lines: number[]; color: Color; back: string }
 
@@ -57,7 +57,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   const [progress, setProgress] = useProgress();
   const game = useGame();
   const userMinPly = color === 'w' ? 1 : 2;
-  const pool = useMemo(() => set.lines.filter((id) => book.lines[id].ply >= userMinPly), [set, book, userMinPly]);
+  const pool = useMemo(() => set.lines.filter((id) => book.depth[book.lines[id].end] >= userMinPly), [set, book, userMinPly]);
   const poolNodes = useMemo(() => new Set(pool.map((id) => book.lines[id].node)), [pool, book]);
   const doneRef = useRef<Set<number>>(new Set());
   const progressRef = useRef<Progress>(progress);
@@ -86,12 +86,14 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   const [orientation, setOrientation] = useState<Color>(color);
 
   const line = book.lines[lineId];
-  const sans = useMemo(() => (line ? book.sans(line.node) : []), [line, book]);
+  const sans = useMemo(() => (line ? book.sans(line.end) : []), [line, book]); // named line + master theory
   const ply = game.cursor;
   const turn: Color = ply % 2 === 0 ? 'w' : 'b';
   const userTurn = turn === color && status === 'playing' && ply < sans.length;
   const expected = sans[ply];
-  const userMoves = useMemo(() => sans.filter((_, i) => (i % 2 === 0 ? 'w' : 'b') === color).length, [sans, color]);
+  const userPlies = useMemo(() => sans.map((_, i) => i).filter((i) => (i % 2 === 0 ? 'w' : 'b') === color), [sans, color]);
+  const userMoves = userPlies.length;
+  const namedPly = line ? line.ply : 0;
 
   const curNode = useMemo(() => {
     let n = 0;
@@ -156,8 +158,11 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     if (mv.san === expected) {
       game.move({ from, to, promotion });
       setMark({ square: to, kind: phase === 'learn' || hintLevel > 0 || moveMistakes > 0 ? 'book' : 'correct' });
+      haptic('good');
       setUserResults((r) => [...r, moveMistakes > 0 || hintLevel > 0 ? 'bad' : 'ok']);
-      setFeedback({ kind: 'good', text: `${moveLabel(ply, mv.san)} is correct` });
+      const nd = curNode >= 0 ? book.children[curNode].find((k) => book.san[k] === mv!.san) : undefined;
+      const g = nd !== undefined ? book.games[nd] : 0;
+      setFeedback({ kind: 'good', text: ply >= namedPly ? `${moveLabel(ply, mv.san)} — the masters' main move${g ? ` (${g.toLocaleString()} games)` : ''}` : `${moveLabel(ply, mv.san)} is the book move` });
       setHintLevel(0);
       setMoveMistakes(0);
       return true;
@@ -166,7 +171,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     if (curNode >= 0) {
       const child = book.children[curNode].find((k) => book.san[k] === mv!.san);
       if (child !== undefined) {
-        const alts = book.linesUnder(child).filter((id) => poolNodes.has(book.lines[id].node) && book.lines[id].ply > ply);
+        const alts = book.linesUnder(child).filter((id) => poolNodes.has(book.lines[id].node) && book.depth[book.lines[id].end] > ply);
         if (alts.length) {
           const p = progressRef.current;
           const fresh = alts.filter((id) => !isMastered(p[id]));
@@ -185,11 +190,13 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     // wrong: show it briefly, then take it back
     game.move({ from, to, promotion }, false);
     play('wrong');
+    haptic('bad');
     setStatus('wrong');
     setMark({ square: to, kind: 'wrong' });
     setMistakes((m) => m + 1);
     setMoveMistakes((m) => m + 1);
-    setFeedback({ kind: 'bad', text: `${moveLabel(ply, mv.san)} isn't the book move here. Try again.` });
+    const masterAlt = curNode >= 0 && (book.alts[curNode] ?? []).some(([s]) => s === mv!.san);
+    setFeedback({ kind: 'bad', text: masterAlt ? `${moveLabel(ply, mv.san)} is a known sideline, but the main line goes elsewhere. Try again.` : `${moveLabel(ply, mv.san)} isn't the move in this line. Try again.` });
     setTimeout(() => {
       game.set({ plies: game.stateRef.current.plies.slice(0, ply), cursor: ply });
       setMark(null);
@@ -210,7 +217,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     setUserResults((r) => [...r, 'bad']);
     const p = game.move(expected);
     if (p) setMark({ square: p.to, kind: 'book' });
-    setFeedback({ kind: 'neutral', text: `The book move was ${moveLabel(ply, expected)}` });
+    setFeedback({ kind: 'neutral', text: `The move was ${moveLabel(ply, expected)}` });
     setHintLevel(0);
     setMoveMistakes(0);
   };
@@ -262,14 +269,14 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
       </section>
 
       <aside className="panel">
+        {/* identity */}
         <header className="panel-head">
           <div className="opening-title">
-            <div className="opening-eco">
-              <span className="chip">{phase === 'learn' ? 'Learn' : 'Test'}</span>
-              <span className="chip">as {colorName}</span>
-              <span className="muted small">{mastered}/{pool.length} mastered</span>
+            <div className="opening-meta">
+              <span className="meta-text">Drill</span>
+              <span className="meta-text strong">{set.title.length > 38 ? set.title.slice(0, 36) + '…' : set.title}</span>
             </div>
-            <h1 className="opening-family" title={set.title}>{family}</h1>
+            <h1 className="opening-family" title={reached?.name ?? set.title}>{family}</h1>
             {variation && <div className="opening-variation">{variation}</div>}
           </div>
           <div className="head-actions">
@@ -277,21 +284,28 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
           </div>
         </header>
 
+        {/* session setup */}
         <div className="drill-settings">
-          <div className="seg" role="radiogroup" aria-label="Colour">
-            <button className={color === 'w' ? 'active' : ''} onClick={() => setParam('color', 'w')}>White</button>
-            <button className={color === 'b' ? 'active' : ''} onClick={() => setParam('color', 'b')}>Black</button>
-          </div>
-          <div className="seg" role="radiogroup" aria-label="Mode">
-            <button className={mode === 'learn' ? 'active' : ''} onClick={() => setParam('mode', 'learn')} title="See each move first, then play it from memory">Learn</button>
-            <button className={mode === 'test' ? 'active' : ''} onClick={() => setParam('mode', 'test')} title="Play from memory">Test</button>
-          </div>
+          <label className="setting-inline">
+            <span className="si-label">Side</span>
+            <span className="seg" role="radiogroup" aria-label="Side">
+              <button className={color === 'w' ? 'active' : ''} onClick={() => setParam('color', 'w')}>White</button>
+              <button className={color === 'b' ? 'active' : ''} onClick={() => setParam('color', 'b')}>Black</button>
+            </span>
+          </label>
+          <label className="setting-inline">
+            <span className="si-label">Mode</span>
+            <span className="seg" role="radiogroup" aria-label="Mode">
+              <button className={mode === 'learn' ? 'active' : ''} onClick={() => setParam('mode', 'learn')} title="See each move first, then play it from memory">Learn</button>
+              <button className={mode === 'test' ? 'active' : ''} onClick={() => setParam('mode', 'test')} title="Play from memory">Test</button>
+            </span>
+          </label>
         </div>
 
         <div className="tab-body drill-body">
           {status === 'complete' || status === 'learned' ? (
             <CompleteCard
-              learned={status === 'learned'} name={line.name} eco={line.eco} pgn={book.pgn(line.node)} mistakes={mistakes} hints={hints}
+              learned={status === 'learned'} name={line.name} eco={line.eco} pgn={book.pgn(line.end)} extPly={line.extPly} mistakes={mistakes} hints={hints}
               streak={progress[lineId]?.streak ?? 0}
               onNext={() => startLine(pick(lineId), mode)}
               onRetry={() => startLine(lineId, status === 'learned' ? 'test' : phase)}
@@ -301,45 +315,55 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
             />
           ) : (
             <>
-              <div className={'feedback fb-' + (status === 'wrong' ? 'bad' : feedback?.kind ?? 'neutral')}>
+              {/* status */}
+              <div className={'feedback fb-' + (status === 'wrong' ? 'bad' : feedback?.kind ?? 'neutral')} aria-live="polite">
                 <div className="fb-icon">
                   {status === 'wrong' || feedback?.kind === 'bad' ? <IconClose size={22} /> : feedback?.kind === 'good' || feedback?.kind === 'switch' ? <IconCheck size={22} /> : <div className={'turn-dot ' + turn} />}
                 </div>
-                <div>
+                <div className="fb-body">
                   <div className="fb-title">
-                    {status === 'wrong' ? 'Incorrect' : userTurn ? (phase === 'learn' ? 'Play the arrow move' : 'Your move') : 'Opponent is playing…'}
+                    {status === 'wrong' ? 'Not this one' : userTurn ? (phase === 'learn' ? 'Play the arrow move' : 'Your move') : 'Opponent is playing…'}
                   </div>
                   <div className="fb-text">
-                    {feedback?.text ?? (userTurn ? (phase === 'learn' ? `Learn ${colorName}'s move: ${moveLabel(ply, expected)}` : `Find the book move for ${colorName}`) : 'Watch the reply')}
+                    {feedback?.text ?? (userTurn ? (phase === 'learn' ? `${colorName} plays ${moveLabel(ply, expected)}${ply >= namedPly ? ' (master theory)' : ''}` : `Find ${colorName}'s ${ply >= namedPly ? 'main master move' : 'book move'}`) : 'Watch the reply')}
                   </div>
                 </div>
               </div>
 
-              <div className="dots" aria-label="Line progress">
-                {Array.from({ length: userMoves }, (_, i) => (
-                  <span key={i} className={'dot-step ' + (userResults[i] ?? (i === userResults.length && userTurn ? 'now' : ''))} />
-                ))}
+              {/* progress */}
+              <div className="drill-progress">
+                <div className="dp-head">
+                  <span className="dp-title">Move {Math.min(userResults.length + 1, userMoves)} of {userMoves}</span>
+                  <span className="dp-meta">{phase === 'learn' ? 'Learning' : 'From memory'} · {mastered}/{pool.length} mastered</span>
+                </div>
+                <div className="dots" aria-label="Line progress">
+                  {userPlies.map((p, i) => (
+                    <span key={i} title={p >= namedPly ? 'Master theory' : 'Named line'} className={'dot-step ' + (p >= namedPly ? 'th ' : '') + (userResults[i] ?? (i === userResults.length && userTurn ? 'now' : ''))} />
+                  ))}
+                </div>
               </div>
 
+              {/* actions */}
               <div className="drill-actions">
-                <button className="btn btn-dark" onClick={hint} disabled={!userTurn || phase === 'learn' || hintLevel >= 2}><IconHint size={18} /> Hint</button>
-                <button className="btn btn-dark" onClick={reveal} disabled={!userTurn}><IconEye size={18} /> Show move</button>
-                <button className="btn btn-dark" onClick={() => startLine(lineId, phase)}><IconReset size={18} /> Restart</button>
-                <button className="btn btn-dark" onClick={() => startLine(pick(lineId), mode)} disabled={pool.length < 2}><IconNext size={18} /> Skip</button>
+                <button className="act" onClick={hint} disabled={!userTurn || phase === 'learn' || hintLevel >= 2}><IconHint size={20} /><span>Hint</span></button>
+                <button className="act" onClick={reveal} disabled={!userTurn}><IconEye size={20} /><span>Show</span></button>
+                <button className="act" onClick={() => startLine(lineId, phase)}><IconReset size={20} /><span>Restart</span></button>
+                <button className="act" onClick={() => startLine(pick(lineId), mode)} disabled={pool.length < 2}><IconNext size={20} /><span>Skip</span></button>
               </div>
             </>
           )}
 
-          <div className="session-stats">
-            <div><span className="stat-num">{stats.lines}</span><span className="muted small">lines done</span></div>
-            <div><span className="stat-num good">{stats.perfect}</span><span className="muted small">perfect</span></div>
-            <div><span className="stat-num"><IconFire size={16} /> {stats.streak}</span><span className="muted small">streak</span></div>
+          {/* session */}
+          <div className="session-stats" aria-label="This session">
+            <div><span className="stat-num">{stats.lines}</span><span className="stat-label">lines done</span></div>
+            <div><span className="stat-num good">{stats.perfect}</span><span className="stat-label">perfect</span></div>
+            <div><span className="stat-num"><IconFire size={16} /> {stats.streak}</span><span className="stat-label">streak</span></div>
           </div>
         </div>
 
         <div className="moves-block">
-          <div className="moves-head"><span>Moves</span></div>
-          <MoveList plies={game.plies.map((p) => ({ san: p.san }))} cursor={game.cursor} onGoto={() => {}} future={false} empty="The moves of the line appear here." />
+          <div className="moves-head"><span className="mh-title">Moves</span><span className="mh-legend"><i className="lg-book" />book <i className="lg-theory" />theory</span></div>
+          <MoveList plies={game.plies.map((p, i) => ({ san: p.san, book: true, theory: i >= namedPly }))} cursor={game.cursor} onGoto={() => {}} future={false} empty="The moves of the line appear here." />
         </div>
       </aside>
     </div>
@@ -351,8 +375,8 @@ function moveLabel(ply: number, san?: string) {
   return (ply % 2 === 0 ? `${ply / 2 + 1}.` : `${Math.floor(ply / 2) + 1}...`) + san;
 }
 
-function CompleteCard({ learned, name, eco, pgn, mistakes, hints, streak, onNext, onRetry, onExplore, onSpar, single }: {
-  learned: boolean; name: string; eco: string; pgn: string; mistakes: number; hints: number; streak: number;
+function CompleteCard({ learned, name, eco, pgn, extPly, mistakes, hints, streak, onNext, onRetry, onExplore, onSpar, single }: {
+  learned: boolean; name: string; eco: string; pgn: string; extPly: number; mistakes: number; hints: number; streak: number;
   onNext: () => void; onRetry: () => void; onExplore: () => void; onSpar: () => void; single: boolean;
 }) {
   const perfect = mistakes === 0 && hints === 0;
@@ -361,7 +385,8 @@ function CompleteCard({ learned, name, eco, pgn, mistakes, hints, streak, onNext
       <div className="complete-icon">{learned ? <IconEye size={30} /> : <IconTrophy size={30} />}</div>
       <h2>{learned ? 'Line learned' : perfect ? 'Perfect!' : 'Line complete'}</h2>
       <div className="complete-name"><EcoTag eco={eco} /> {name}</div>
-      <div className="complete-pgn">{pgn}</div>
+      <div className="complete-pgn" title={pgn}>{pgn}</div>
+      {extPly > 0 && <div className="complete-theory">Includes {extPly} plies of master theory past the named line</div>}
       {!learned && (
         <div className="complete-stats">
           <span>{mistakes} {mistakes === 1 ? 'mistake' : 'mistakes'}</span>·<span>{hints} {hints === 1 ? 'hint' : 'hints'}</span>·
@@ -390,9 +415,14 @@ function PracticeHome() {
   const [favs] = useFavorites();
   const [progress] = useProgress();
   const [q, setQ] = useState('');
-  const started = book.families.filter((f) => familyProgress(f, progress) > 0 || f.lines.some((l) => progress[l.id])).slice(0, 8);
-  const popular = POPULAR.map((n) => book.families.find((f) => f.name === n)).filter(Boolean) as Family[];
+  const [cat, setCat] = useState<Category>('open');
+  const started = book.families
+    .filter((f) => f.lines.some((l) => progress[l.id]))
+    .sort((a, b) => Math.max(...b.lines.map((l) => progress[l.id]?.last ?? 0)) - Math.max(...a.lines.map((l) => progress[l.id]?.last ?? 0)))
+    .slice(0, 6);
+  const popular = POPULAR.map((n) => book.families.find((f) => f.name === n)).filter(Boolean).slice(0, 8) as Family[];
   const list = q ? book.families.filter((f) => f.name.toLowerCase().includes(q.toLowerCase())).slice(0, 40) : [];
+  const catFamilies = book.families.filter((f) => f.category === cat);
   const totalSeen = Object.keys(progress).length;
   const totalMastered = Object.values(progress).filter(isMastered).length;
 
@@ -400,12 +430,13 @@ function PracticeHome() {
     <div className="page practice-home">
       <header className="page-head">
         <div>
+          <div className="eyebrow">Trainer</div>
           <h1>Practice</h1>
-          <p className="muted">The trainer plays the other side straight from the book. Find each book move — learn a line with arrows first, then play it from memory. Two perfect runs master a line.</p>
+          <p className="page-lead">The trainer plays the other side from the book and the masters' main line. Learn a line with arrows, then play it from memory — two perfect runs master it.</p>
         </div>
         <div className="stat-cards">
-          <div className="stat-card"><span className="stat-num">{totalSeen}</span><span className="muted small">lines practised</span></div>
-          <div className="stat-card"><span className="stat-num good">{totalMastered}</span><span className="muted small">mastered</span></div>
+          <div className="stat-card"><span className="stat-num">{totalSeen}</span><span className="stat-label">lines practised</span></div>
+          <div className="stat-card"><span className="stat-num good">{totalMastered}</span><span className="stat-label">mastered</span></div>
         </div>
       </header>
 
@@ -413,32 +444,34 @@ function PracticeHome() {
         <IconSearch size={20} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find an opening to drill…" aria-label="Find an opening" />
       </div>
-      {q && (
-        <div className="line-list">
-          {list.map((f) => <PracticeRow key={f.slug} f={f} progress={progress} />)}
-          {!list.length && <p className="muted pad">No openings match “{q}”.</p>}
-        </div>
-      )}
-
-      {!q && (
+      {q ? (
+        <section>
+          <div className="section-title-row"><h2 className="section-title">Results<span className="st-count">{list.length}</span></h2></div>
+          <div className="line-list">
+            {list.map((f) => <PracticeRow key={f.slug} f={f} progress={progress} />)}
+            {!list.length && <p className="muted pad">No openings match “{q}”.</p>}
+          </div>
+        </section>
+      ) : (
         <>
-          {favs.length > 0 && (
-            <a className="card fav-card" href={href('practice', { fav: 1 })}>
-              <IconStar filled size={26} />
-              <div>
-                <div className="card-title">Drill your favourites</div>
-                <div className="muted small">{favs.length} starred {favs.length === 1 ? 'variation' : 'variations'}</div>
-              </div>
-            </a>
-          )}
-          {started.length > 0 && (
+          {(started.length > 0 || favs.length > 0) && (
             <section>
-              <h2 className="section-title">Continue</h2>
-              <div className="line-list">{started.map((f) => <PracticeRow key={f.slug} f={f} progress={progress} />)}</div>
+              <div className="section-title-row"><h2 className="section-title">Continue</h2></div>
+              <div className="line-list">
+                {favs.length > 0 && (
+                  <a className="line-row fav-row" href={href('practice', { fav: 1 })}>
+                    <span className="lr-icon"><IconStar filled size={20} /></span>
+                    <span className="line-main"><span className="line-name"><span className="ln-primary">Your favourites</span></span><span className="line-family">{favs.length} starred {favs.length === 1 ? 'variation' : 'variations'}</span></span>
+                    <span className="btn btn-green btn-sm">Drill</span>
+                  </a>
+                )}
+                {started.map((f) => <PracticeRow key={f.slug} f={f} progress={progress} />)}
+              </div>
             </section>
           )}
+
           <section>
-            <h2 className="section-title">Popular openings</h2>
+            <div className="section-title-row"><h2 className="section-title">Popular openings</h2><span className="st-moves">tap to start a drill</span></div>
             <div className="card-grid">
               {popular.map((f) => {
                 const black = isDefence(f.name);
@@ -448,13 +481,24 @@ function PracticeHome() {
                     <div className="card-board"><MiniBoard fen={book.fen(f.root)} settings={settings} flip={black} lastMove={book.uci[f.root]} /></div>
                     <div className="card-body">
                       <div className="card-title">{f.name}</div>
-                      <div className="card-meta"><span className="muted small">{f.lines.length} lines · as {black ? 'Black' : 'White'}</span></div>
+                      <div className="card-foot"><span className="card-count">{f.lines.length} lines</span><span className="style-tag">as {black ? 'Black' : 'White'}</span></div>
                       <div className="progress"><i style={{ width: `${(m / f.lines.length) * 100}%` }} /></div>
                     </div>
                   </a>
                 );
               })}
             </div>
+          </section>
+
+          <section>
+            <div className="section-title-row"><h2 className="section-title">By category</h2></div>
+            <div className="chips" role="tablist" aria-label="Category">
+              {CATEGORIES.map((c) => (
+                <button key={c.id} role="tab" aria-selected={cat === c.id} className={'chip-btn' + (cat === c.id ? ' active' : '')} onClick={() => setCat(c.id)}>{c.name}</button>
+              ))}
+            </div>
+            <p className="section-blurb">{CATEGORIES.find((c) => c.id === cat)?.blurb}</p>
+            <div className="line-list">{catFamilies.map((f) => <PracticeRow key={f.slug} f={f} progress={progress} />)}</div>
           </section>
         </>
       )}
@@ -465,16 +509,15 @@ function PracticeHome() {
 function PracticeRow({ f, progress }: { f: Family; progress: Progress }) {
   const m = familyProgress(f, progress);
   return (
-    <div className="line-row">
+    <div className="line-row practice-row">
       <a className="line-main" href={href('practice', { family: f.slug })}>
-        <div className="line-name"><span>{f.name}</span></div>
-        <div className="progress-row"><div className="progress"><i style={{ width: `${(m / f.lines.length) * 100}%` }} /></div><span className="muted small">{m}/{f.lines.length}</span></div>
+        <div className="line-name"><span className="ln-primary">{f.name}</span></div>
+        <div className="progress-row"><div className="progress"><i style={{ width: `${(m / f.lines.length) * 100}%` }} /></div><span className="pr-count">{m}/{f.lines.length}</span></div>
       </a>
-      <div className="line-actions">
-        <a className="btn btn-dark btn-sm" href={href('practice', { family: f.slug, color: 'w' })}>White</a>
-        <a className="btn btn-dark btn-sm" href={href('practice', { family: f.slug, color: 'b' })}>Black</a>
+      <div className="line-actions side-pick">
+        <a className="btn btn-dark btn-sm" href={href('practice', { family: f.slug, color: 'w' })} aria-label={`Drill ${f.name} as White`}><span className="side-dot w" />White</a>
+        <a className="btn btn-dark btn-sm" href={href('practice', { family: f.slug, color: 'b' })} aria-label={`Drill ${f.name} as Black`}><span className="side-dot b" />Black</a>
       </div>
     </div>
   );
 }
-

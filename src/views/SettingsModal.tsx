@@ -54,7 +54,7 @@ export function SettingsModal({ settings, setSettings, onClose }: { settings: Se
           <div className="setting-row"><span>Board coordinates</span><Toggle on={settings.coords} onChange={(v) => set('coords', v)} label="Board coordinates" /></div>
           <div className="setting-row"><span>Engine best-move arrow</span><Toggle on={settings.arrows} onChange={(v) => set('arrows', v)} label="Engine arrow" /></div>
           <p className="muted small credits">
-            Opening data: lichess chess-openings (CC0). Pieces: Colin M.L. Burnett (GPLv2+), Armando H. Marroquin (GPLv2+), Alexis Luengas (Apache 2.0). Engine: Stockfish 19 / stockfish.js (GPLv3).
+            Opening names: lichess chess-openings (CC0). Theory continuations: lichess masters database. Game statistics: lichess broadcast database (CC0), players rated 2000+. Pieces: Colin M.L. Burnett (GPLv2+), Armando H. Marroquin (GPLv2+), Alexis Luengas (Apache 2.0). Engine: Stockfish 19 / stockfish.js (GPLv3).
             Tip: right-click and drag on the board to draw arrows; right-click a square to mark it. Use ← → to step through moves, F to flip.
           </p>
         </div>

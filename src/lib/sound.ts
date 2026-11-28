@@ -97,3 +97,10 @@ export function soundForMove(m: { flags: string; san: string }): SoundKind {
   if (m.flags.includes('c') || m.flags.includes('e')) return 'capture';
   return 'move';
 }
+
+/** short vibration on phones that support it (Android); silently ignored elsewhere */
+export function haptic(kind: 'tap' | 'good' | 'bad') {
+  if (!enabled || typeof navigator === 'undefined' || !('vibrate' in navigator)) return;
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  try { navigator.vibrate(kind === 'bad' ? [28, 50, 28] : kind === 'good' ? 14 : 8); } catch { /* ignore */ }
+}

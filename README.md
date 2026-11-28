@@ -6,15 +6,14 @@ An interactive catalog, sequencer and practice board for chess opening variation
 
 ## What's inside
 
-- **Explore** — a free-play analysis board. At every position it lists the book continuations (merged across transpositions), the variation each one leads to, and how many named lines sit beneath it. Hover a book move to preview it as an arrow.
-- **Variations tree** — the whole move tree below the current position, collapsible, with single-move chains compressed so you can scan a full system at a glance.
-- **Sequencer** — load any line and play it through with autoplay (three speeds), a timeline scrubber, step controls and keyboard shortcuts. "Random line" plays a random book continuation from where you are.
-- **Engine** — Stockfish 19 (lite, single-threaded WASM) runs locally in the browser: evaluation bar, best-move arrow and the top three lines. Click any move in a line to play it.
-- **Spar** — the opponent replies with weighted book moves while theory lasts, then hands over to Stockfish, so you can take any opening into the middlegame.
-- **Library** — 3,865 named variations across 126 opening families, searchable by name, ECO code or moves, with filters by first move, gambits and favourites. Each family page has a summary of the key ideas and the full variation list.
-- **Practice** — the trainer plays the other side from the book. Learn mode shows each move with an arrow, then you replay the line from memory; test mode goes straight to memory. Hints, take-backs of wrong moves, also-book alternatives, streaks, and per-line mastery (two perfect runs) saved in your browser.
+- **Theory to the middlegame** — every named line is extended with the masters' main continuation (lichess masters database): from the last named move the most-played master move is followed while it holds at least 40% of 20+ games. It stops where play scatters — the point where the players' own choices take over — or at move 20. Book positions also carry results from 248k recent games between players rated 2000+.
+- **Explore** — a free-play analysis board. The panel is grouped into what the position is (name, ECO, category, theory depth), what can happen next (tabs: **Moves**, **Tree**, **Engine**, **About**), the move history, and playback. Moves lists named variations, the theory continuation, master sidelines and an "End of theory" card showing where players' choices split.
+- **Sequencer** — load any line (named moves plus theory) and play it through with autoplay, a timeline scrubber, step controls and keyboard shortcuts.
+- **Engine and sparring** — Stockfish 19 lite runs in the browser (evaluation bar, best-move arrow, top three lines). Spar mode answers with book and theory moves, then hands over to Stockfish.
+- **Library** — 3,865 variations in 126 openings, organised into Open Games, Semi-Open Games, Closed Games, Indian Defences, Other 1.d4 Defences, Flank and Irregular openings, plus Gambits and Favourites. Search by name, ECO code or moves. Family pages show the key ideas, stats, results and every variation with its theory depth.
+- **Practice** — the trainer plays the other side through the named line and its theory. Learn mode shows each move with an arrow, then you replay it from memory; hints, take-backs, also-book alternatives, streaks and per-line mastery are saved in your browser.
 
-The board supports drag-and-drop and click-to-move (mouse and touch), smooth move animation, legal-move hints, promotion picker, right-click arrows and square marks (Shift/Ctrl/Alt for other colours), sounds, five board themes and three piece sets. The layout adapts to phones, with the board pinned while the panel scrolls.
+The board supports drag-and-drop and click-to-move (mouse and touch), smooth move animation, legal-move hints, promotion picker, right-click arrows and square marks, sounds, haptics on Android, five board themes and three piece sets. On phones the board stays pinned while the panel scrolls, tabs stick beneath it, playback and practice actions sit above the tab bar, and menus open as bottom sheets.
 
 **Keyboard:** ← → step, ↑ / Home first move, ↓ / End last move, Space play/pause, F flip.
 
@@ -26,13 +25,18 @@ npm run dev      # http://localhost:5173
 npm run build    # rebuilds src/data/openings.json, type-checks and bundles to dist/
 ```
 
-`scripts/build-data.mjs` turns the dataset TSVs in `scripts/data/` into a compact move tree with a position hash per node (used for transposition lookups).
+`scripts/build-data.mjs` turns the dataset TSVs in `scripts/data/` into a compact move tree with a position hash per node (for transpositions), merging two vendored inputs:
+
+- `scripts/data/masters.json` — theory continuations, from `npm run data:masters` (queries the lichess masters explorer sequentially, with a resumable cache).
+- `scripts/data/theory.json` — per-position results, from `npm run data:stats` with lichess broadcast PGNs (`database.lichess.org/#broadcasts`) in `games/`.
 
 Pushing to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`.
 
 ## Credits and licences
 
 - Opening names and lines: [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (CC0).
+- Theory continuations: the [lichess masters opening explorer](https://lichess.org/analysis#explorer).
+- Game statistics: the [lichess broadcast database](https://database.lichess.org/#broadcasts) (CC0).
 - Pieces: *cburnett* by Colin M.L. Burnett (GPLv2+), *merida* by Armando Hernandez Marroquin (GPLv2+), *chessnut* by Alexis Luengas (Apache 2.0), via the lichess repository.
 - Engine: [Stockfish](https://stockfishchess.org/) via [stockfish.js](https://github.com/nmrugg/stockfish.js) (GPLv3).
 - Sounds are synthesised in the browser with the Web Audio API.
