@@ -11,7 +11,7 @@ import { play, haptic } from '../lib/sound';
 import { POPULAR } from '../lib/descriptions';
 import { familyProgress } from './Library';
 import { splitName } from './Explorer';
-import { CATEGORIES, type Book, type Category, type Family } from '../lib/book';
+import { CATEGORIES, formatCp, type Book, type Category, type Family } from '../lib/book';
 
 interface DrillSet { title: string; lines: number[]; color: Color; back: string }
 
@@ -57,20 +57,51 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   const [progress, setProgress] = useProgress();
   const game = useGame();
   const userMinPly = color === 'w' ? 1 : 2;
-  const pool = useMemo(() => set.lines.filter((id) => book.depth[book.lines[id].end] >= userMinPly), [set, book, userMinPly]);
-  const poolNodes = useMemo(() => new Set(pool.map((id) => book.lines[id].node)), [pool, book]);
+  // One drill per distinct sequence: a line that ends inside the tree drills
+  // through its main line, so it collapses into the deeper line that ends
+  // there (and transpositions into one another). Playing that drill covers
+  // every named line along the way.
+  const { pool, members, repOf } = useMemo(() => {
+    const byEnd = new Map<string, number[]>();
+    for (const id of set.lines) {
+      const l = book.lines[id];
+      if (book.depth[l.drill] < userMinPly) continue;
+      const k = book.key[l.drill];
+      const g = byEnd.get(k);
+      if (g) g.push(id); else byEnd.set(k, [id]);
+    }
+    const pool: number[] = [];
+    const members = new Map<number, number[]>();
+    const repOf = new Map<number, number>();
+    for (const ids of byEnd.values()) {
+      const rep = ids.reduce((a, b) => (book.lines[b].ply > book.lines[a].ply ? b : a));
+      pool.push(rep);
+      members.set(rep, ids);
+      for (const id of ids) repOf.set(id, rep);
+    }
+    return { pool, members, repOf };
+  }, [set, book, userMinPly]);
   const doneRef = useRef<Set<number>>(new Set());
   const progressRef = useRef<Progress>(progress);
   progressRef.current = progress;
 
+  // next drill: not done this session, not yet mastered, and branching off as
+  // early as possible from the one just played so consecutive drills differ
   const pick = useCallback((exclude?: number): number => {
     const p = progressRef.current;
     const notDone = pool.filter((id) => !doneRef.current.has(id) && id !== exclude);
     const fresh = notDone.filter((id) => !isMastered(p[id]));
     const from = fresh.length ? fresh : notDone.length ? notDone : pool.filter((id) => id !== exclude);
-    const list = from.length ? from : pool;
+    let list = from.length ? from : pool;
+    if (exclude !== undefined && list.length > 1) {
+      const onPrev = new Set<number>();
+      for (let c = book.lines[exclude].drill; c >= 0; c = book.parent[c]) onPrev.add(c);
+      const shared = list.map((id) => { let c = book.lines[id].drill; while (!onPrev.has(c)) c = book.parent[c]; return book.depth[c]; });
+      const min = Math.min(...shared);
+      list = list.filter((_, i) => shared[i] <= min + 2);
+    }
     return list[Math.floor(Math.random() * list.length)];
-  }, [pool]);
+  }, [pool, book]);
 
   const [lineId, setLineId] = useState<number>(() => pick());
   const [phase, setPhase] = useState<'learn' | 'test'>(mode);
@@ -86,14 +117,15 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   const [orientation, setOrientation] = useState<Color>(color);
 
   const line = book.lines[lineId];
-  const sans = useMemo(() => (line ? book.sans(line.end) : []), [line, book]); // named line + master theory
+  const drillPath = useMemo(() => (line ? book.path(line.drill) : []), [line, book]); // named line + theory
+  const sans = useMemo(() => drillPath.map((n) => book.san[n]), [drillPath, book]);
+  const plyKind = (p: number): 'book' | 'theory' | 'engine' => { const n = drillPath[p]; return n === undefined || !book.isExt(n) ? 'book' : book.isEngine(n) ? 'engine' : 'theory'; };
   const ply = game.cursor;
   const turn: Color = ply % 2 === 0 ? 'w' : 'b';
   const userTurn = turn === color && status === 'playing' && ply < sans.length;
   const expected = sans[ply];
   const userPlies = useMemo(() => sans.map((_, i) => i).filter((i) => (i % 2 === 0 ? 'w' : 'b') === color), [sans, color]);
   const userMoves = userPlies.length;
-  const namedPly = line ? line.ply : 0;
 
   const curNode = useMemo(() => {
     let n = 0;
@@ -134,9 +166,15 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
         const perfect = mistakes === 0 && hints === 0;
         doneRef.current.add(lineId);
         setStats((s) => ({ lines: s.lines + 1, perfect: s.perfect + (perfect ? 1 : 0), streak: perfect ? s.streak + 1 : 0 }));
+        // the drill played every named line it collapsed, so credit them all
+        const ids = members.get(lineId) ?? [lineId];
         setProgress((p) => {
-          const prev = p[lineId] ?? { seen: 0, correct: 0, streak: 0, last: 0 };
-          return { ...p, [lineId]: { seen: prev.seen + 1, correct: prev.correct + (perfect ? 1 : 0), streak: perfect ? prev.streak + 1 : 0, last: Date.now() } };
+          const out = { ...p };
+          for (const id of ids) {
+            const prev = p[id] ?? { seen: 0, correct: 0, streak: 0, last: 0 };
+            out[id] = { seen: prev.seen + 1, correct: prev.correct + (perfect ? 1 : 0), streak: perfect ? prev.streak + 1 : 0, last: Date.now() };
+          }
+          return out;
         });
       }
       return;
@@ -162,7 +200,9 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
       setUserResults((r) => [...r, moveMistakes > 0 || hintLevel > 0 ? 'bad' : 'ok']);
       const nd = curNode >= 0 ? book.children[curNode].find((k) => book.san[k] === mv!.san) : undefined;
       const g = nd !== undefined ? book.games[nd] : 0;
-      setFeedback({ kind: 'good', text: ply >= namedPly ? `${moveLabel(ply, mv.san)} — the masters' main move${g ? ` (${g.toLocaleString()} games)` : ''}` : `${moveLabel(ply, mv.san)} is the book move` });
+      const kind = plyKind(ply);
+      const ev = nd !== undefined ? book.evalOf(nd) : null;
+      setFeedback({ kind: 'good', text: kind === 'engine' ? `${moveLabel(ply, mv.san)} — Stockfish's choice${ev !== null ? ` (${formatCp(ev)})` : ''}` : kind === 'theory' ? `${moveLabel(ply, mv.san)} — the masters' main move${g ? ` (${g.toLocaleString()} games)` : ''}` : `${moveLabel(ply, mv.san)} is the book move` });
       setHintLevel(0);
       setMoveMistakes(0);
       return true;
@@ -171,7 +211,8 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     if (curNode >= 0) {
       const child = book.children[curNode].find((k) => book.san[k] === mv!.san);
       if (child !== undefined) {
-        const alts = book.linesUnder(child).filter((id) => poolNodes.has(book.lines[id].node) && book.depth[book.lines[id].end] > ply);
+        const alts = [...new Set(book.linesUnder(child).map((id) => repOf.get(id)).filter((id): id is number => id !== undefined))]
+          .filter((id) => book.depth[book.lines[id].drill] > ply && book.isDescendant(book.lines[id].drill, child));
         if (alts.length) {
           const p = progressRef.current;
           const fresh = alts.filter((id) => !isMastered(p[id]));
@@ -204,7 +245,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
       if (moveMistakes + 1 >= 2) setHintLevel((h) => Math.max(h, 1));
     }, 700);
     return true;
-  }, [userTurn, game, expected, phase, hintLevel, moveMistakes, ply, curNode, book, poolNodes]);
+  }, [userTurn, game, expected, phase, hintLevel, moveMistakes, ply, curNode, book, repOf]); // eslint-disable-line
 
   const hint = () => {
     if (!userTurn) return;
@@ -305,7 +346,8 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
         <div className="tab-body drill-body">
           {status === 'complete' || status === 'learned' ? (
             <CompleteCard
-              learned={status === 'learned'} name={line.name} eco={line.eco} pgn={book.pgn(line.end)} extPly={line.extPly} mistakes={mistakes} hints={hints}
+              learned={status === 'learned'} name={line.name} eco={line.eco} pgn={book.pgn(line.drill)}
+              masterPly={drillPath.filter((n) => book.isExt(n) && !book.isEngine(n)).length} enginePly={drillPath.filter((n) => book.isEngine(n)).length} mistakes={mistakes} hints={hints}
               streak={progress[lineId]?.streak ?? 0}
               onNext={() => startLine(pick(lineId), mode)}
               onRetry={() => startLine(lineId, status === 'learned' ? 'test' : phase)}
@@ -325,7 +367,11 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
                     {status === 'wrong' ? 'Not this one' : userTurn ? (phase === 'learn' ? 'Play the arrow move' : 'Your move') : 'Opponent is playing…'}
                   </div>
                   <div className="fb-text">
-                    {feedback?.text ?? (userTurn ? (phase === 'learn' ? `${colorName} plays ${moveLabel(ply, expected)}${ply >= namedPly ? ' (master theory)' : ''}` : `Find ${colorName}'s ${ply >= namedPly ? 'main master move' : 'book move'}`) : 'Watch the reply')}
+                    {feedback?.text ?? (userTurn
+                      ? (phase === 'learn'
+                        ? `${colorName} plays ${moveLabel(ply, expected)}${plyKind(ply) === 'engine' ? ' (engine line)' : plyKind(ply) === 'theory' ? ' (master theory)' : ''}`
+                        : `Find ${colorName}'s ${plyKind(ply) === 'engine' ? 'engine move' : plyKind(ply) === 'theory' ? 'main master move' : 'book move'}`)
+                      : 'Watch the reply')}
                   </div>
                 </div>
               </div>
@@ -338,7 +384,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
                 </div>
                 <div className="dots" aria-label="Line progress">
                   {userPlies.map((p, i) => (
-                    <span key={i} title={p >= namedPly ? 'Master theory' : 'Named line'} className={'dot-step ' + (p >= namedPly ? 'th ' : '') + (userResults[i] ?? (i === userResults.length && userTurn ? 'now' : ''))} />
+                    <span key={i} title={{ book: 'Named line', theory: 'Master theory', engine: 'Engine line' }[plyKind(p)]} className={'dot-step ' + ({ book: '', theory: 'th ', engine: 'eng ' }[plyKind(p)]) + (userResults[i] ?? (i === userResults.length && userTurn ? 'now' : ''))} />
                   ))}
                 </div>
               </div>
@@ -362,8 +408,8 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
         </div>
 
         <div className="moves-block">
-          <div className="moves-head"><span className="mh-title">Moves</span><span className="mh-legend"><i className="lg-book" />book <i className="lg-theory" />theory</span></div>
-          <MoveList plies={game.plies.map((p, i) => ({ san: p.san, book: true, theory: i >= namedPly }))} cursor={game.cursor} onGoto={() => {}} future={false} empty="The moves of the line appear here." />
+          <div className="moves-head"><span className="mh-title">Moves</span><span className="mh-legend"><i className="lg-book" />book <i className="lg-theory" />masters <i className="lg-engine" />engine</span></div>
+          <MoveList plies={game.plies.map((p, i) => ({ san: p.san, book: true, theory: plyKind(i) !== 'book', engine: plyKind(i) === 'engine' }))} cursor={game.cursor} onGoto={() => {}} future={false} empty="The moves of the line appear here." />
         </div>
       </aside>
     </div>
@@ -375,8 +421,8 @@ function moveLabel(ply: number, san?: string) {
   return (ply % 2 === 0 ? `${ply / 2 + 1}.` : `${Math.floor(ply / 2) + 1}...`) + san;
 }
 
-function CompleteCard({ learned, name, eco, pgn, extPly, mistakes, hints, streak, onNext, onRetry, onExplore, onSpar, single }: {
-  learned: boolean; name: string; eco: string; pgn: string; extPly: number; mistakes: number; hints: number; streak: number;
+function CompleteCard({ learned, name, eco, pgn, masterPly, enginePly, mistakes, hints, streak, onNext, onRetry, onExplore, onSpar, single }: {
+  learned: boolean; name: string; eco: string; pgn: string; masterPly: number; enginePly: number; mistakes: number; hints: number; streak: number;
   onNext: () => void; onRetry: () => void; onExplore: () => void; onSpar: () => void; single: boolean;
 }) {
   const perfect = mistakes === 0 && hints === 0;
@@ -386,7 +432,8 @@ function CompleteCard({ learned, name, eco, pgn, extPly, mistakes, hints, streak
       <h2>{learned ? 'Line learned' : perfect ? 'Perfect!' : 'Line complete'}</h2>
       <div className="complete-name"><EcoTag eco={eco} /> {name}</div>
       <div className="complete-pgn" title={pgn}>{pgn}</div>
-      {extPly > 0 && <div className="complete-theory">Includes {extPly} plies of master theory past the named line</div>}
+      {masterPly > 0 && <div className="complete-theory">Includes {masterPly} plies of master theory past the named line</div>}
+      {enginePly > 0 && <div className="complete-engine">{masterPly > 0 ? 'Then' : 'Includes'} {enginePly} plies of Stockfish's line, where master games run out</div>}
       {!learned && (
         <div className="complete-stats">
           <span>{mistakes} {mistakes === 1 ? 'mistake' : 'mistakes'}</span>·<span>{hints} {hints === 1 ? 'hint' : 'hints'}</span>·

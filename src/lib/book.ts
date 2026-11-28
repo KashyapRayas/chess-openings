@@ -26,7 +26,9 @@ export interface Line {
   node: number;
   ply: number;
   end: number; // node where the line's theory ends (node itself if not extended)
-  extPly: number; // master-theory plies added beyond the named line
+  extPly: number; // theory plies (masters + engine) added beyond the named line
+  engPly: number; // of those, plies from the engine
+  drill: number; // node a drill of this line runs to: its theory end, or the main line below it
   category: Category;
 }
 
@@ -56,7 +58,9 @@ export interface Continuation {
   games: number; // games that reached the position after the move
   white: number; // % white wins
   draw: number; // % draws
-  theory: boolean; // master-theory extension rather than a named line
+  theory: boolean; // master-theory or engine extension rather than a named line
+  engine: boolean; // engine line (no master games)
+  eval: number | null; // engine eval after the move, centipawns from White's view
 }
 
 export interface Family {
@@ -72,6 +76,8 @@ export interface Family {
 
 interface RawData {
   ext: number;
+  eng?: number;
+  ev?: number[];
   lines: ([string, string, number] | [string, string, number, number])[];
   parent: number[];
   san: string[];
@@ -82,7 +88,7 @@ interface RawData {
   d: number[];
   alts: Record<string, [string, number][]>;
   stops: Record<string, [string, number, [string, number][]]>;
-  sources: { recent: number; masters: boolean };
+  sources: { recent: number; masters: boolean; engine?: { nodes: number } | null };
 }
 
 export function slugify(s: string) {
@@ -116,6 +122,8 @@ export class Book {
   familyBySlug = new Map<string, Family>();
   byKey = new Map<string, number[]>();
   extStart: number;
+  engStart: number;
+  private ev: number[];
   games: number[];
   whitePct: number[];
   drawPct: number[];
@@ -131,6 +139,8 @@ export class Book {
     this.uci = raw.uci;
     this.key = raw.key;
     this.extStart = raw.ext ?? n;
+    this.engStart = raw.eng ?? n;
+    this.ev = raw.ev ?? [];
     this.games = raw.g ?? new Array(n).fill(0);
     this.whitePct = raw.w ?? new Array(n).fill(0);
     this.drawPct = raw.d ?? new Array(n).fill(0);
@@ -157,12 +167,16 @@ export class Book {
       const e = end ?? node;
       const p = this.path(node);
       const category = categoryOf(p.slice(0, 2).map((i) => this.san[i]));
-      return { id, eco, name, family, group: groupOf(family), variation, node, ply: this.depth[node], end: e, extPly: this.depth[e] - this.depth[node], category };
+      let eng = 0;
+      for (let c = e; c >= this.engStart; c = raw.parent[c]) eng++;
+      return { id, eco, name, family, group: groupOf(family), variation, node, ply: this.depth[node], end: e, extPly: this.depth[e] - this.depth[node], engPly: eng, drill: e, category };
     });
     this.below = this.linesAt.map((l) => l.length);
     for (let i = n - 1; i > 0; i--) this.below[raw.parent[i]] += this.below[i];
     // sort children by popularity (size of subtree)
     for (const c of this.children) c.sort((a, b) => this.below[b] - this.below[a] || this.games[b] - this.games[a]);
+    // a line that ends inside the tree drills on through its main line
+    for (const l of this.lines) if (l.end === l.node && this.children[l.node].length) l.drill = this.mainPath(l.node);
 
     const groups = new Map<string, Line[]>();
     for (const l of this.lines) {
@@ -189,6 +203,9 @@ export class Book {
   }
 
   isExt(n: number) { return n >= this.extStart; }
+  isEngine(n: number) { return n >= this.engStart; }
+  /** engine eval after the move into node n (centipawns, White's view) */
+  evalOf(n: number): number | null { return n >= this.engStart ? this.ev[n - this.engStart] ?? null : null; }
   /** follow the most popular branch down to the end of its theory */
   mainPath(node: number): number {
     let c = node;
@@ -274,10 +291,11 @@ export class Book {
         const e = map.get(s);
         if (e) {
           e.nodes.push(ch);
+          if (!this.isEngine(ch)) { e.engine = false; e.theory = e.theory && this.isExt(ch); }
           e.count += this.below[ch];
           if (this.games[ch] > e.games) { e.games = this.games[ch]; e.white = this.whitePct[ch]; e.draw = this.drawPct[ch]; }
         } else {
-          map.set(s, { san: s, uci: this.uci[ch], nodes: [ch], count: this.below[ch], games: this.games[ch], white: this.whitePct[ch], draw: this.drawPct[ch], theory: this.isExt(ch) });
+          map.set(s, { san: s, uci: this.uci[ch], nodes: [ch], count: this.below[ch], games: this.games[ch], white: this.whitePct[ch], draw: this.drawPct[ch], theory: this.isExt(ch), engine: this.isEngine(ch), eval: this.evalOf(ch) });
         }
       }
     }
@@ -305,4 +323,11 @@ let bookPromise: Promise<Book> | null = null;
 export function loadBook(): Promise<Book> {
   if (!bookPromise) bookPromise = import('../data/openings.json').then((m) => new Book(m.default as unknown as RawData));
   return bookPromise;
+}
+
+/** centipawns (White's view) as "+0.4", "−1.2", "#3" */
+export function formatCp(cp: number): string {
+  if (Math.abs(cp) >= 9000) { const m = 10000 - Math.abs(cp); return (cp > 0 ? '#' : '#−') + Math.max(1, m); }
+  const r = Math.round(cp / 10) / 10;
+  return r > 0 ? '+' + r.toFixed(1) : r < 0 ? '−' + (-r).toFixed(1) : '0.0';
 }

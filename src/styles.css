@@ -22,6 +22,7 @@
   --gold: #f7c631;
   --book: #c09a6b;
   --theory: #4fb8a8;
+  --engine: #a48ce0;
   --side: 148px;
   --panel-w: 400px;
   --strip: 46px;
@@ -793,3 +794,22 @@ input { font: inherit; color: inherit; }
 @media (max-width: 860px) and (orientation: portrait) and (min-height: 600px) {
   :root { --board: min(100vw, calc(62svh - 2 * var(--strip))); }
 }
+
+/* engine lines (Stockfish, where masters ran out of games) */
+.chip-engine { background: rgba(164, 140, 224, 0.16); color: var(--engine); font-variant-numeric: tabular-nums; }
+.book-row.engine { box-shadow: inset 3px 0 0 var(--engine); }
+.book-row.engine.next { box-shadow: inset 3px 0 0 var(--green); }
+.book-row.engine .br-name { color: var(--engine); }
+.br-eval { font-variant-numeric: tabular-nums; color: var(--text-2); }
+.lg-engine { background: var(--engine); margin-left: 6px; }
+.book-dot.engine { width: 6px; height: 6px; border-radius: 2px; background: var(--engine); }
+.theory-label.engine { color: var(--engine); }
+.tree-item.engine .tree-moves { color: var(--engine); }
+.theory-end.engine { background: rgba(164, 140, 224, 0.08); border-color: rgba(164, 140, 224, 0.28); }
+.theory-end.engine .te-head { color: var(--engine); }
+.dot-step.eng { background: transparent; box-shadow: inset 0 0 0 2px rgba(164, 140, 224, 0.6); }
+.dot-step.eng.ok { background: var(--green); box-shadow: none; }
+.dot-step.eng.bad { background: var(--gold); box-shadow: none; }
+.dot-step.eng.now { box-shadow: 0 0 0 2px #fff; }
+.engine-badge { flex: none; font-size: 11px; font-weight: 800; color: var(--engine); background: rgba(164, 140, 224, 0.14); border-radius: 99px; padding: 1px 8px; }
+.complete-engine { color: var(--engine); font-size: 12.5px; font-weight: 700; margin-top: 4px; }

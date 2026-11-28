@@ -32,8 +32,8 @@ export function FamilyView({ slug }: { slug: string }) {
   const black = playsBlack(f.name);
   const mastered = familyProgress(f, progress);
   const cat = CATEGORIES.find((c) => c.id === f.category);
-  const extended = f.lines.filter((l) => l.extPly > 0).length;
-  const deepest = Math.max(...f.lines.map((l) => book.depth[l.end]));
+  const extended = f.lines.filter((l) => l.extPly > l.engPly).length;
+  const engined = f.lines.filter((l) => l.engPly > 0).length;
   const g = book.games[f.root];
   const toggleFav = (id: number) => setFavs((x) => (x.includes(id) ? x.filter((y) => y !== id) : [...x, id]));
 
@@ -64,7 +64,7 @@ export function FamilyView({ slug }: { slug: string }) {
           <div className="hero-stats">
             <div className="hs"><span className="hs-num">{f.lines.length}</span><span className="hs-label">variations</span></div>
             <div className="hs"><span className="hs-num">{extended}</span><span className="hs-label">with master theory</span></div>
-            <div className="hs"><span className="hs-num">{Math.ceil(deepest / 2)}</span><span className="hs-label">moves deepest</span></div>
+            <div className="hs"><span className="hs-num">{engined}</span><span className="hs-label">with engine lines</span></div>
             <div className="hs"><span className="hs-num">{mastered}</span><span className="hs-label">mastered</span></div>
           </div>
           {g > 0 && (

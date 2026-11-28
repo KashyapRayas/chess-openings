@@ -61,3 +61,57 @@ export function pathSans(nodes, id) {
   for (let c = id; c > 0; c = nodes[c].parent) out.push(nodes[c].san);
   return out.reverse();
 }
+
+export const MAX_PLY = 40; // theory is followed up to move 20, the start of the middlegame
+
+/**
+ * Append the masters' main continuation below each leaf of the trie.
+ * Mutates `nodes`; returns the alternatives, stop points and deepest node per leaf.
+ */
+export function extendWithMasters(nodes, masters) {
+  const bookCount = nodes.length;
+  const alts = {}; // node id -> other master moves played in that position
+  const stops = {}; // end node id -> [reason, games, moves played there]
+  const extEnd = new Map(); // leaf -> deepest extension node
+  let plies = 0;
+  if (!masters) return { alts, stops, extEnd, plies };
+  for (let leaf = 1; leaf < bookCount; leaf++) {
+    if (nodes[leaf].children.size) continue;
+    const e = masters.ext[pathSans(nodes, leaf).join(' ')];
+    if (!e) continue;
+    const chess = new Chess(nodes[leaf].fen);
+    let cur = leaf;
+    let depth = pathSans(nodes, leaf).length;
+    let capped = false;
+    for (const [san, g, w, d, a] of e.m) {
+      if (depth >= MAX_PLY) { capped = true; break; }
+      depth++;
+      let mv;
+      try { mv = chess.move(san); } catch { break; }
+      if (a.length) alts[cur] = a;
+      const id = nodes.length;
+      nodes.push({ parent: cur, san: mv.san, uci: mv.from + mv.to + (mv.promotion || ''), fen: chess.fen(), children: new Map(), g, w, d });
+      nodes[cur].children.set(mv.san, id);
+      cur = id;
+      plies++;
+    }
+    stops[cur] = capped || depth >= MAX_PLY ? ['cap', nodes[cur].g ?? 0, []] : e.stop;
+    if (cur !== leaf) extEnd.set(leaf, cur);
+  }
+  return { alts, stops, extEnd, plies };
+}
+
+/** Leaves (after master theory) where the masters ran out of games before move 20. */
+export function engineStarts(nodes, bookCount, stops, extEnd) {
+  const out = [];
+  for (let leaf = 1; leaf < bookCount; leaf++) {
+    if (nodes[leaf].children.size) continue;
+    const end = extEnd.get(leaf) ?? leaf;
+    const s = stops[end];
+    if (s && s[0] !== 'thin') continue; // players' choice or already at move 20
+    const depth = pathSans(nodes, end).length;
+    if (depth >= MAX_PLY) continue;
+    out.push({ leaf, end, depth });
+  }
+  return out;
+}

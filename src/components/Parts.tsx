@@ -104,7 +104,7 @@ export function PlayerStrip({ color, name, fen, settings, toMove, extra }: { col
 }
 
 /* ---------- move list (chess.com-style rows) ---------- */
-export interface PlyView { san: string; book?: boolean; theory?: boolean }
+export interface PlyView { san: string; book?: boolean; theory?: boolean; engine?: boolean }
 export function MoveList({ plies, cursor, onGoto, startPly = 0, future = true, empty = 'Make a move on the board or pick a book move.' }: { plies: PlyView[]; cursor: number; onGoto: (i: number) => void; startPly?: number; future?: boolean; empty?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -137,7 +137,9 @@ export function MoveList({ plies, cursor, onGoto, startPly = 0, future = true, e
       return (
         <button className={cls.join(' ')} onClick={() => onGoto(idx + 1)}>
           <Figurine san={p.san} />
-          {p.book && (p.theory
+          {p.book && (p.engine
+            ? <span className="book-dot engine" title="Engine line (too few master games)" />
+            : p.theory
             ? <span className="book-dot theory" title="Master theory (beyond the named line)" />
             : <span className="book-dot" title="Named book move"><IconBook size={11} /></span>)}
         </button>

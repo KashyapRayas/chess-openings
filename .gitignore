@@ -5,4 +5,5 @@ dist
 .claude/settings.local.json
 .claude/
 scripts/.masters-cache.json
+scripts/.engine-cache.json
 games/

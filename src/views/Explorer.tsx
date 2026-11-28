@@ -14,7 +14,7 @@ import { engine, useAnalysis, formatEval, type PvLine } from '../lib/engine';
 import { href } from '../lib/router';
 import { useFavorites } from '../lib/storage';
 import { play } from '../lib/sound';
-import { CATEGORIES, formatSans, type Book, type Continuation, type Line } from '../lib/book';
+import { CATEGORIES, formatSans, formatCp, type Book, type Continuation, type Line } from '../lib/book';
 import { infoFor } from '../lib/descriptions';
 
 type Tab = 'moves' | 'tree' | 'engine' | 'about';
@@ -33,6 +33,11 @@ const STOP_TEXT: Record<string, string> = {
   choice: 'Master play branches here — no single move dominates. From this point it comes down to the players’ own choices.',
   thin: 'Too few master games reach this position to call a main line. You are on your own from here.',
   cap: 'Master theory runs even deeper, but this is move 20 — the middlegame. The line stops here; spar or analyse to go further.',
+};
+const ENGINE_STOP_TEXT: Record<string, string> = {
+  cap: 'Move 20 — the middlegame. Too few masters played this line, so these moves are Stockfish’s best play. The engine’s top options from here:',
+  decided: 'Stockfish’s line has reached a clearly winning position for one side, so it stops here.',
+  end: 'Stockfish’s line repeats moves here, so the game would be drawn by repetition.',
 };
 
 export function Explorer({ query }: { query: URLSearchParams }) {
@@ -57,7 +62,7 @@ export function Explorer({ query }: { query: URLSearchParams }) {
     let cur: number | undefined;
     if (qLine !== null && book.lines[Number(qLine)]) {
       const l = book.lines[Number(qLine)];
-      sans = book.sans(l.end); // the named line plus its theory continuation
+      sans = book.sans(l.drill); // the named line plus its theory (or main line) continuation
       cur = qAuto ? 0 : l.ply;
     } else if (qMain !== null && Number(qMain) < book.san.length) {
       sans = book.sans(book.mainPath(Number(qMain)));
@@ -95,6 +100,7 @@ export function Explorer({ query }: { query: URLSearchParams }) {
   const inBook = book.byKey.has(curKey);
   const node = useMemo(() => book.nodeForKey(curKey), [book, curKey]);
   const inTheory = node !== null && book.isExt(node);
+  const inEngine = node !== null && book.isEngine(node);
   const theoryDepth = useMemo(() => {
     if (node === null || !inTheory) return 0;
     let d = 0;
@@ -103,7 +109,7 @@ export function Explorer({ query }: { query: URLSearchParams }) {
   }, [book, node, inTheory]);
   const bookPlies = useMemo(() => game.plies.map((p) => {
     const nodes = book.byKey.get(p.key);
-    return { san: p.san, book: !!nodes, theory: !!nodes && nodes.every((n) => book.isExt(n)) };
+    return { san: p.san, book: !!nodes, theory: !!nodes && nodes.every((n) => book.isExt(n)), engine: !!nodes && nodes.every((n) => book.isEngine(n)) };
   }), [book, game.plies]);
   const lastBookPly = useMemo(() => {
     for (let i = game.cursor; i >= 0; i--) if (i === 0 || bookPlies[i - 1]?.book) return i;
@@ -266,7 +272,9 @@ export function Explorer({ query }: { query: URLSearchParams }) {
             <div className="opening-meta">
               {opening ? <EcoTag eco={opening.eco} /> : <span className="eco muted-eco">ECO</span>}
               {category && <span className="meta-text">{category.name}</span>}
-              {inTheory && <span className="chip chip-theory" title="Beyond the named line, following the masters' main continuation">Theory +{theoryDepth}</span>}
+              {inTheory && (inEngine
+                ? <span className="chip chip-engine" title="Beyond the named line: too few master games, so this follows Stockfish's best line">Engine +{theoryDepth}{node !== null && book.evalOf(node) !== null && <> · {formatCp(book.evalOf(node)!)}</>}</span>
+                : <span className="chip chip-theory" title="Beyond the named line, following the masters' main continuation">Theory +{theoryDepth}</span>)}
               {!inBook && game.cursor > 0 && <span className="chip chip-warn">Out of book</span>}
             </div>
             <h1 className="opening-family" title={opening?.name}>{family}</h1>
@@ -321,7 +329,7 @@ export function Explorer({ query }: { query: URLSearchParams }) {
           <div className="moves-head">
             <span className="mh-title">Moves</span>
             {game.plies.length > 0 && <span className="mh-count">{game.cursor} / {game.plies.length}</span>}
-            <span className="mh-legend"><i className="lg-book" />book <i className="lg-theory" />theory</span>
+            <span className="mh-legend"><i className="lg-book" />book <i className="lg-theory" />masters <i className="lg-engine" />engine</span>
           </div>
           <MoveList plies={bookPlies} cursor={game.cursor} onGoto={nav} />
         </div>
@@ -366,7 +374,9 @@ function MovesPanel({ book, conts, node, ply, family, inBook, nextSan, onPlay, o
 }) {
   const num = moveNum(ply);
   const named = conts.filter((c) => !c.theory);
-  const theory = conts.filter((c) => c.theory);
+  const theory = conts.filter((c) => c.theory && !c.engine);
+  const engineConts = conts.filter((c) => c.engine);
+  const engineNode = node !== null && (book.isEngine(node) || engineConts.length > 0);
   const alts = node !== null ? book.alts[node] ?? [] : [];
   const stop = node !== null ? book.stopAt(node) : null;
   const totalGames = conts.reduce((a, c) => a + c.games, 0);
@@ -387,28 +397,30 @@ function MovesPanel({ book, conts, node, ply, family, inBook, nextSan, onPlay, o
     );
   }
 
-  const row = (c: Continuation, kind: 'named' | 'theory') => {
+  const row = (c: Continuation, kind: 'named' | 'theory' | 'engine') => {
     const n = c.nodes[0];
     const namedHere = book.linesAt[n].length ? book.lines[book.linesAt[n][0]] : null;
     const near = kind === 'named' ? namedHere ?? book.nearestBelow(n) : null;
     const share = totalGames ? Math.round((c.games / totalGames) * 100) : Math.round((c.count / Math.max(1, totalLines)) * 100);
     return (
-      <button key={c.san} className={'book-row' + (c.san === nextSan ? ' next' : '') + (kind === 'theory' ? ' theory' : '')}
+      <button key={c.san} className={'book-row' + (c.san === nextSan ? ' next' : '') + (kind !== 'named' ? ' ' + kind : '')}
         onMouseEnter={() => onHover(c.uci)} onFocus={() => onHover(c.uci)} onBlur={() => onHover(null)} onClick={() => onPlay(c.san)}>
         <span className="br-move"><span className="br-num">{num}</span><Figurine san={c.san} /></span>
         <span className="br-body">
-          <span className={'br-name' + (namedHere || kind === 'theory' ? '' : ' leads')}>
-            {kind === 'theory' ? 'Main line' : namedHere ? stripFamily(namedHere.name, family) : near ? stripFamily(near.name, family) : '—'}
+          <span className={'br-name' + (namedHere || kind !== 'named' ? '' : ' leads')}>
+            {kind === 'theory' ? 'Main line' : kind === 'engine' ? 'Engine line' : namedHere ? stripFamily(namedHere.name, family) : near ? stripFamily(near.name, family) : '—'}
           </span>
           <span className="br-sub">
             {c.san === nextSan && <span className="next-tag">Next in line</span>}
-            {kind === 'theory' ? (c.san === nextSan ? null : <span>Masters' main move</span>) : <span>{c.count} {c.count === 1 ? 'line' : 'lines'}{!namedHere && near ? ' below' : ''}</span>}
+            {kind === 'theory' ? (c.san === nextSan ? null : <span>Masters' main move</span>)
+              : kind === 'engine' ? (c.san === nextSan ? null : <span>Stockfish's best move</span>)
+              : <span>{c.count} {c.count === 1 ? 'line' : 'lines'}{!namedHere && near ? ' below' : ''}</span>}
             {kind === 'named' && c.games > 0 && <span>{fmtGames(c.games)} games</span>}
           </span>
         </span>
         <span className="br-stats">
           {c.games > 0 ? <ScoreBar white={c.white} draw={c.draw} games={c.games} compact /> : <span className="sb-empty" />}
-          <span className="br-pct">{kind === 'theory' ? (c.games ? fmtGames(c.games) : '—') : share + '%'}</span>
+          <span className={'br-pct' + (kind === 'engine' ? ' br-eval' : '')}>{kind === 'engine' ? (c.eval !== null ? formatCp(c.eval) : '—') : kind === 'theory' ? (c.games ? fmtGames(c.games) : '—') : share + '%'}</span>
         </span>
       </button>
     );
@@ -429,10 +441,16 @@ function MovesPanel({ book, conts, node, ply, family, inBook, nextSan, onPlay, o
           {theory.map((c) => row(c, 'theory'))}
         </section>
       )}
+      {engineConts.length > 0 && (
+        <section className="panel-section">
+          <SectionHead title="Engine continuation" meta="too few master games · Stockfish" />
+          {engineConts.map((c) => row(c, 'engine'))}
+        </section>
+      )}
       {alts.length > 0 && (
         <section className="panel-section">
           <SectionHead title="Also played" meta="leaves the main line" />
-          {alts.map(([san, g]) => (
+          {alts.filter(([san]) => !conts.some((c) => c.san === san)).map(([san, g]) => (
             <button key={san} className="book-row alt" onClick={() => onPlay(san)}>
               <span className="br-move"><span className="br-num">{num}</span><Figurine san={san} /></span>
               <span className="br-body"><span className="br-name leads">Sideline</span><span className="br-sub"><span>{g.toLocaleString()} master games</span></span></span>
@@ -442,14 +460,15 @@ function MovesPanel({ book, conts, node, ply, family, inBook, nextSan, onPlay, o
         </section>
       )}
       {stop && (
-        <div className="theory-end">
-          <div className="te-head"><IconFlag size={18} /> <span>End of theory</span>{stop.games > 0 && <span className="te-games">{fmtGames(stop.games)} master games</span>}</div>
-          <p>{STOP_TEXT[stop.reason] ?? STOP_TEXT.thin}</p>
-          {stop.moves.length > 0 && (
+        <div className={'theory-end' + (engineNode ? ' engine' : '')}>
+          <div className="te-head"><IconFlag size={18} /> <span>{engineNode ? 'End of the engine line' : 'End of theory'}</span>
+            {engineNode ? <span className="te-games">eval {formatCp(stop.games)}</span> : stop.games > 0 && <span className="te-games">{fmtGames(stop.games)} master games</span>}</div>
+          <p>{engineNode ? ENGINE_STOP_TEXT[stop.reason] ?? ENGINE_STOP_TEXT.cap : STOP_TEXT[stop.reason] ?? STOP_TEXT.thin}</p>
+          {stop.moves.length > 0 && stop.reason !== 'decided' && (
             <div className="te-choices">
               {stop.moves.map(([san, g]) => (
-                <button key={san} className="choice-chip" onClick={() => onPlay(san)} title={`${g} games`}>
-                  <Figurine san={san} /><span>{stop.games ? Math.round((g / stop.games) * 100) : 0}%</span>
+                <button key={san} className="choice-chip" onClick={() => onPlay(san)} title={engineNode ? `Stockfish: ${formatCp(g)}` : `${g} games`}>
+                  <Figurine san={san} /><span>{engineNode ? formatCp(g) : (stop.games ? Math.round((g / stop.games) * 100) : 0) + '%'}</span>
                 </button>
               ))}
             </div>
@@ -460,7 +479,7 @@ function MovesPanel({ book, conts, node, ply, family, inBook, nextSan, onPlay, o
           </div>
         </div>
       )}
-      {!named.length && !theory.length && !stop && (
+      {!named.length && !theory.length && !engineConts.length && !stop && (
         <div className="empty-state">
           <div className="empty-icon"><IconFlag size={24} /></div>
           <h3>End of the named line</h3>
@@ -501,7 +520,7 @@ function AboutPanel({ book, opening, node, pgn, famSlug, onCopy }: { book: Book;
         <dl className="facts">
           <dt>Name</dt><dd>{opening.name}</dd>
           <dt>ECO</dt><dd><EcoTag eco={opening.eco} /></dd>
-          <dt>Named line</dt><dd>{opening.ply} plies{opening.extPly > 0 && <> · theory continues {opening.extPly} more</>}</dd>
+          <dt>Named line</dt><dd>{opening.ply} plies{opening.extPly > opening.engPly && <> · master theory {opening.extPly - opening.engPly} more</>}{opening.engPly > 0 && <> · engine line {opening.engPly} more</>}</dd>
           {g > 0 && <><dt>Games</dt><dd>{g.toLocaleString()} {node !== null && book.isExt(node) ? 'master' : 'recent strong'} games</dd></>}
         </dl>
         {g > 0 && node !== null && <ScoreBar white={book.whitePct[node]} draw={book.drawPct[node]} games={g} />}
@@ -548,7 +567,7 @@ function VariationTree({ book, node, currentPlies, onPick, onSequence }: { book:
 function chainFrom(book: Book, n: number) {
   const nodes = [n];
   let c = n;
-  while (book.children[c].length === 1 && !book.linesAt[c].length && book.isExt(book.children[c][0]) === book.isExt(c)) { c = book.children[c][0]; nodes.push(c); }
+  while (book.children[c].length === 1 && !book.linesAt[c].length && book.isExt(book.children[c][0]) === book.isExt(c) && book.isEngine(book.children[c][0]) === book.isEngine(c)) { c = book.children[c][0]; nodes.push(c); }
   return nodes;
 }
 
@@ -572,7 +591,7 @@ function TreeChildren({ book, parent, depth, open, toggle, current, onPick, onSe
         const isCur = current === end;
         return (
           <li key={k}>
-            <div className={'tree-item' + (isCur ? ' current' : onPath ? ' on-path' : '') + (theory ? ' theory' : '')}>
+            <div className={'tree-item' + (isCur ? ' current' : onPath ? ' on-path' : '') + (theory ? (book.isEngine(k) ? ' engine' : ' theory') : '')}>
               <button className={'tree-caret' + (isOpen ? ' open' : '')} onClick={() => hasKids && toggle(end)} disabled={!hasKids} aria-label={isOpen ? 'Collapse' : 'Expand'}>
                 {hasKids && <IconChevron size={14} />}
               </button>
@@ -583,7 +602,7 @@ function TreeChildren({ book, parent, depth, open, toggle, current, onPick, onSe
                   return <span key={c}>{num && <span className="muted">{num}</span>}<Figurine san={book.san[c]} /> </span>;
                 })}</span>
                 {line && <span className="tree-name">{stripFamily(line.name, family)}</span>}
-                {theory && <span className="tree-name theory-label">Main-line theory{book.stopAt(end) ? ' · ends here' : ''}</span>}
+                {theory && <span className={'tree-name theory-label' + (book.isEngine(k) ? ' engine' : '')}>{book.isEngine(k) ? 'Engine line' : 'Main-line theory'}{book.stopAt(end) ? ' · ends here' : ''}</span>}
               </button>
               {!theory && <span className="tree-count" title="Lines below">{book.below[end]}</span>}
               <button className="tree-play" onClick={() => onSequence(book.mainPath(end))} title="Play this line from the start" aria-label="Play this line"><IconPlay size={13} /></button>

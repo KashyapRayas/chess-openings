@@ -6,12 +6,12 @@ An interactive catalog, sequencer and practice board for chess opening variation
 
 ## What's inside
 
-- **Theory to the middlegame** — every named line is extended with the masters' main continuation (lichess masters database): from the last named move the most-played master move is followed while it holds at least 40% of 20+ games. It stops where play scatters — the point where the players' own choices take over — or at move 20. Book positions also carry results from 248k recent games between players rated 2000+.
-- **Explore** — a free-play analysis board. The panel is grouped into what the position is (name, ECO, category, theory depth), what can happen next (tabs: **Moves**, **Tree**, **Engine**, **About**), the move history, and playback. Moves lists named variations, the theory continuation, master sidelines and an "End of theory" card showing where players' choices split.
+- **Theory to the middlegame** — every named line is extended with the masters' main continuation (lichess masters database): from the last named move the most-played master move is followed while it holds at least 40% of 20+ games. It stops where play scatters — the point where the players' own choices take over — or at move 20. Where too few masters played a line to follow, Stockfish's best line carries it on to move 20 (or until one side is clearly winning); engine moves are marked separately, with their evaluation. Book positions also carry results from 248k recent games between players rated 2000+.
+- **Explore** — a free-play analysis board. The panel is grouped into what the position is (name, ECO, category, theory depth), what can happen next (tabs: **Moves**, **Tree**, **Engine**, **About**), the move history, and playback. Moves lists named variations, the master or engine continuation, master sidelines and an "End of theory" card showing where players' choices split.
 - **Sequencer** — load any line (named moves plus theory) and play it through with autoplay, a timeline scrubber, step controls and keyboard shortcuts.
 - **Engine and sparring** — Stockfish 19 lite runs in the browser (evaluation bar, best-move arrow, top three lines). Spar mode answers with book and theory moves, then hands over to Stockfish.
 - **Library** — 3,865 variations in 126 openings, organised into Open Games, Semi-Open Games, Closed Games, Indian Defences, Other 1.d4 Defences, Flank and Irregular openings, plus Gambits and Favourites. Search by name, ECO code or moves. Family pages show the key ideas, stats, results and every variation with its theory depth.
-- **Practice** — the trainer plays the other side through the named line and its theory. Learn mode shows each move with an arrow, then you replay it from memory; hints, take-backs, also-book alternatives, streaks and per-line mastery are saved in your browser.
+- **Practice** — the trainer plays the other side through the named line and its theory. Each distinct branch is drilled once (a parent line is covered by the deeper line it leads into), and the next drill branches off as early as possible from the last one. Learn mode shows each move with an arrow, then you replay it from memory; hints, take-backs, also-book alternatives, streaks and per-line mastery are saved in your browser.
 
 The board supports drag-and-drop and click-to-move (mouse and touch), smooth move animation, legal-move hints, promotion picker, right-click arrows and square marks, sounds, haptics on Android, five board themes and three piece sets. On phones the board stays pinned while the panel scrolls, tabs stick beneath it, playback and practice actions sit above the tab bar, and menus open as bottom sheets.
 
@@ -28,6 +28,7 @@ npm run build    # rebuilds src/data/openings.json, type-checks and bundles to d
 `scripts/build-data.mjs` turns the dataset TSVs in `scripts/data/` into a compact move tree with a position hash per node (for transpositions), merging two vendored inputs:
 
 - `scripts/data/masters.json` — theory continuations, from `npm run data:masters` (queries the lichess masters explorer sequentially, with a resumable cache).
+- `scripts/data/engine.json` — Stockfish lines for the leaves the masters could not extend, from `npm run data:engine` (runs the bundled Stockfish in parallel Node processes, 400k nodes per position, with a resumable cache; about 45 minutes on 10 cores).
 - `scripts/data/theory.json` — per-position results, from `npm run data:stats` with lichess broadcast PGNs (`database.lichess.org/#broadcasts`) in `games/`.
 
 Pushing to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`.

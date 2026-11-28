@@ -60,7 +60,8 @@ export function Library() {
   const popular = POPULAR.map((n) => book.families.find((f) => f.name === n)).filter(Boolean) as Family[];
   const toggleFav = (id: number) => setFavs((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id]));
   const totalMastered = Object.values(progress).filter(isMastered).length;
-  const extended = useMemo(() => book.lines.filter((l) => l.extPly > 0).length, [book]);
+  const extended = useMemo(() => book.lines.filter((l) => l.extPly > l.engPly).length, [book]);
+  const engined = useMemo(() => book.lines.filter((l) => l.engPly > 0).length, [book]);
   const byCat = useMemo(() => {
     const m = new Map<Category, Family[]>();
     for (const c of CATEGORIES) m.set(c.id, []);
@@ -85,7 +86,8 @@ export function Library() {
           <p className="page-sub">
             <span><b>{book.lines.length.toLocaleString()}</b> variations</span>
             <span><b>{book.families.length}</b> openings</span>
-            <span><b>{extended.toLocaleString()}</b> extended with master theory</span>
+            <span><b>{extended.toLocaleString()}</b> with master theory</span>
+            {engined > 0 && <span><b>{engined.toLocaleString()}</b> with engine lines</span>}
             {totalMastered > 0 && <span className="good"><b>{totalMastered}</b> mastered</span>}
           </p>
         </div>
@@ -226,7 +228,8 @@ export function LineList({ lines, book, favs, toggleFav, progress, showFamily, f
               {secondary && <div className="line-family">{secondary}</div>}
               <div className="line-pgn">
                 <span>{book.pgn(l.node)}</span>
-                {l.extPly > 0 && <span className="theory-badge" title={`Master theory continues ${l.extPly} plies: ${book.pgn(l.end).slice(book.pgn(l.node).length).trim()}`}>+{l.extPly} theory</span>}
+                {l.extPly > l.engPly && <span className="theory-badge" title={`Master theory continues ${l.extPly - l.engPly} plies`}>+{l.extPly - l.engPly} theory</span>}
+                {l.engPly > 0 && <span className="engine-badge" title={`Stockfish's line continues ${l.engPly} plies where master games run out`}>+{l.engPly} engine</span>}
               </div>
             </a>
             <div className="line-actions">
