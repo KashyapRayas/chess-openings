@@ -39,7 +39,9 @@ export function useStored<T>(key: string, fallback: T, merge = false): [T, (v: T
   return [val, update];
 }
 
+export type Skin = 'classic' | 'studio';
 export interface Settings {
+  skin: Skin;
   theme: string;
   pieces: string;
   sound: boolean;
@@ -50,7 +52,7 @@ export interface Settings {
   arrows: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'green', pieces: 'cburnett', sound: true, animation: 'normal', legal: true, coords: true, engine: false, arrows: true,
+  skin: 'classic', theme: 'green', pieces: 'cburnett', sound: true, animation: 'normal', legal: true, coords: true, engine: false, arrows: true,
 };
 export const useSettings = () => useStored<Settings>('settings', DEFAULT_SETTINGS, true);
 

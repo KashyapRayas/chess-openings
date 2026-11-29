@@ -17,6 +17,7 @@ export const ARROW = {
 
 export const THEMES: Record<string, { name: string; light: string; dark: string }> = {
   green: { name: 'Green', light: '#ebecd0', dark: '#739552' },
+  mint: { name: 'Mint', light: '#e4f4ef', dark: '#5eab94' },
   brown: { name: 'Brown', light: '#f0d9b5', dark: '#b58863' },
   ice: { name: 'Ice Sea', light: '#dfe7ea', dark: '#7d9eb2' },
   purple: { name: 'Purple', light: '#efeef5', dark: '#8a78b5' },
