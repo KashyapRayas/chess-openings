@@ -39,9 +39,7 @@ export function useStored<T>(key: string, fallback: T, merge = false): [T, (v: T
   return [val, update];
 }
 
-export type Skin = 'classic' | 'studio';
 export interface Settings {
-  skin: Skin;
   theme: string;
   pieces: string;
   sound: boolean;
@@ -52,8 +50,14 @@ export interface Settings {
   arrows: boolean;
 }
 export const DEFAULT_SETTINGS: Settings = {
-  skin: 'classic', theme: 'green', pieces: 'cburnett', sound: true, animation: 'normal', legal: true, coords: true, engine: false, arrows: true,
+  theme: 'mint', pieces: 'cburnett', sound: true, animation: 'normal', legal: true, coords: true, engine: false, arrows: true,
 };
+/** Settings saved before the Studio look: the old default board (Green) becomes Mint, once. */
+export function migrateSettings() {
+  const raw = loadRaw<(Partial<Settings> & { rev?: number }) | null>('settings', null);
+  if (!raw || raw.rev) return;
+  save('settings', { ...raw, theme: !raw.theme || raw.theme === 'green' ? 'mint' : raw.theme, rev: 2 });
+}
 export const useSettings = () => useStored<Settings>('settings', DEFAULT_SETTINGS, true);
 
 export interface LineProgress { seen: number; correct: number; streak: number; last: number }

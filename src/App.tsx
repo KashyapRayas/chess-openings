@@ -3,7 +3,6 @@ import { loadBook, type Book } from './lib/book';
 import { useRoute, href } from './lib/router';
 import { useSettings, type Settings } from './lib/storage';
 import { setSoundEnabled } from './lib/sound';
-import { applySkin } from './lib/skin';
 import { IconExplore, IconLibrary, IconPractice, IconSettings, Logo } from './components/Icons';
 import { Spinner } from './components/Parts';
 import { SettingsModal } from './views/SettingsModal';
@@ -32,7 +31,6 @@ export default function App() {
 
   useEffect(() => { loadBook().then(setBook, (e) => setError(String(e))); }, []);
   useEffect(() => setSoundEnabled(settings.sound), [settings.sound]);
-  useEffect(() => applySkin(settings.skin), [settings.skin]);
   useEffect(() => { window.scrollTo(0, 0); }, [view, route.path[1]]);
 
   let content: JSX.Element;
@@ -48,7 +46,7 @@ export default function App() {
       <nav className="sidebar" aria-label="Main">
         <a className="brand" href={href('explore')}>
           <Logo size={34} />
-          <span className="brand-text">Variations</span>
+          <span className="brand-text">Openings</span>
         </a>
         {NAV.map((n) => (
           <a key={n.id} href={href(n.id)} className={'nav-item' + (view === n.id ? ' active' : '')}>

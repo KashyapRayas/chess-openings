@@ -1,8 +1,8 @@
-# Chess Variations
+# Chess Openings
 
 An interactive catalog, sequencer and practice board for chess opening variations — every named line from the start of the game up to where opening theory hands over to the middlegame.
 
-**Live:** https://kashyaprayas.github.io/chess-variations/
+**Live:** https://kashyaprayas.github.io/chess-openings/
 
 ## What's inside
 
@@ -13,9 +13,9 @@ An interactive catalog, sequencer and practice board for chess opening variation
 - **Library** — 3,865 variations in 126 openings, organised into Open Games, Semi-Open Games, Closed Games, Indian Defences, Other 1.d4 Defences, Flank and Irregular openings, plus Gambits and Favourites. Search by name, ECO code or moves. Family pages show the key ideas, stats, results and every variation with its theory depth.
 - **Practice** — the trainer plays the other side through the named line and its theory. Each distinct branch is drilled once (a parent line is covered by the deeper line it leads into), and the next drill branches off as early as possible from the last one. Learn mode shows each move with an arrow, then you replay it from memory; hints, take-backs, also-book alternatives, streaks and per-line mastery are saved in your browser.
 
-The board supports drag-and-drop and click-to-move (mouse and touch), smooth move animation, legal-move hints, promotion picker, right-click arrows and square marks, sounds, haptics on Android, six board themes and three piece sets.
+The board supports drag-and-drop and click-to-move (mouse and touch), smooth move animation, legal-move hints, promotion picker, right-click arrows and square marks, sounds, haptics on Android, six board themes and three piece sets. On phones the board stays pinned while the panel scrolls, tabs stick beneath it, playback and practice actions sit above the tab bar, and menus open as bottom sheets.
 
-**Skins** (Settings → Skin): *Classic* is dark and chess.com-like. *Studio* is a light skin taken from [kashyaprayas.com](https://kashyaprayas.com): off-white cells with 9px corners on a mint grid, Stara with Lora italic accents, `< Bracket />` navigation, dark popovers and a mint board. Skin styles live in `src/skin-studio.css`, scoped under `html[data-skin='studio']`. On phones the board stays pinned while the panel scrolls, tabs stick beneath it, playback and practice actions sit above the tab bar, and menus open as bottom sheets.
+**Look:** modelled on [kashyaprayas.com](https://kashyaprayas.com): off-white cells with 9px corners on a mint grid, Stara with Lora italic accents, `< Bracket />` navigation, dark popovers and a mint board. Layout and base components are in `src/styles.css`; the look is layered on top in `src/studio.css`.
 
 **Keyboard:** ← → step, ↑ / Home first move, ↓ / End last move, Space play/pause, F flip.
 
@@ -42,7 +42,7 @@ Pushing to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`
 - Game statistics: the [lichess broadcast database](https://database.lichess.org/#broadcasts) (CC0).
 - Pieces: *cburnett* by Colin M.L. Burnett (GPLv2+), *merida* by Armando Hernandez Marroquin (GPLv2+), *chessnut* by Alexis Luengas (Apache 2.0), via the lichess repository.
 - Engine: [Stockfish](https://stockfishchess.org/) via [stockfish.js](https://github.com/nmrugg/stockfish.js) (GPLv3).
-- Fonts (Studio skin): Stara, from kashyaprayas.com; Lora from Google Fonts (OFL).
+- Fonts: Stara, from kashyaprayas.com; Lora from Google Fonts (OFL).
 - Sounds are synthesised in the browser with the Web Audio API.
 
 Because it bundles Stockfish, this project is distributed under the GNU GPL v3 (see `LICENSE`).

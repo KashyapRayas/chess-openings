@@ -24,7 +24,7 @@ async function lookup(fen) {
   const url = `https://explorer.lichess.ovh/masters?fen=${encodeURIComponent(fen)}&moves=6&topGames=0`;
   for (let attempt = 0; attempt < 8; attempt++) {
     let res;
-    try { res = await fetch(url, { headers: { 'User-Agent': 'chess-variations-data-build' } }); } catch { await sleep(5000); continue; }
+    try { res = await fetch(url, { headers: { 'User-Agent': 'chess-openings-data-build' } }); } catch { await sleep(5000); continue; }
     if (res.status === 429) { await sleep(61000); continue; }
     if (!res.ok) { await sleep(3000); continue; }
     const j = await res.json();

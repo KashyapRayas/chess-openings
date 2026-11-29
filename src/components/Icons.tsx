@@ -39,12 +39,12 @@ export const IconFire = (p: P) => <I {...p}><path d="M12 2c1 4 5 5.5 5 10a5 5 0 
 
 export const Logo = ({ size = 32 }: { size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-    <rect width="64" height="64" rx="14" style={{ fill: 'var(--logo-bg, #81b64c)' }} />
+    <rect width="64" height="64" rx="14" style={{ fill: 'var(--logo-bg, #006352)' }} />
     <g transform="translate(9 8)">
       <path fill="#fff" d="M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21" />
       <path fill="#fff" d="M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3" />
-      <circle cx="9" cy="25.5" r="1" style={{ fill: 'var(--logo-bg, #81b64c)' }} />
-      <ellipse cx="14.2" cy="15.6" rx="1" ry="1.6" transform="rotate(30 14.2 15.6)" style={{ fill: 'var(--logo-bg, #81b64c)' }} />
+      <circle cx="9" cy="25.5" r="1" style={{ fill: 'var(--logo-bg, #006352)' }} />
+      <ellipse cx="14.2" cy="15.6" rx="1" ry="1.6" transform="rotate(30 14.2 15.6)" style={{ fill: 'var(--logo-bg, #006352)' }} />
     </g>
   </svg>
 );

@@ -2,14 +2,11 @@ import { useEffect } from 'react';
 import { THEMES, PIECE_SETS, pieceUrl } from '../components/Board';
 import { Toggle } from '../components/Parts';
 import { IconClose } from '../components/Icons';
-import type { Settings, Skin } from '../lib/storage';
-import { SKINS } from '../lib/skin';
+import type { Settings } from '../lib/storage';
 import { play } from '../lib/sound';
 
 export function SettingsModal({ settings, setSettings, onClose }: { settings: Settings; setSettings: (f: (s: Settings) => Settings) => void; onClose: () => void }) {
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings((s) => ({ ...s, [k]: v }));
-  // switching skins also swaps the board, unless the board was picked by hand
-  const setSkin = (skin: Skin) => setSettings((s) => ({ ...s, skin, theme: s.theme === SKINS[s.skin].board ? SKINS[skin].board : s.theme }));
   useEffect(() => {
     const f = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', f);
@@ -23,18 +20,6 @@ export function SettingsModal({ settings, setSettings, onClose }: { settings: Se
           <button className="icon-btn" onClick={onClose} aria-label="Close"><IconClose /></button>
         </header>
         <div className="modal-body">
-          <h3>Skin</h3>
-          <div className="skin-grid">
-            {(Object.keys(SKINS) as Skin[]).map((id) => (
-              <button key={id} className={'skin-opt' + (settings.skin === id ? ' active' : '')} onClick={() => setSkin(id)} aria-pressed={settings.skin === id}>
-                <span className={'skin-preview skin-preview-' + id} aria-hidden="true">
-                  <i className="sp-side" /><i className="sp-board" /><i className="sp-panel"><b /><b /><b /></i>
-                </span>
-                <span className="skin-name">{SKINS[id].name}</span>
-                <span className="skin-blurb">{SKINS[id].blurb}</span>
-              </button>
-            ))}
-          </div>
           <h3>Board</h3>
           <div className="theme-grid">
             {Object.entries(THEMES).map(([id, t]) => (
