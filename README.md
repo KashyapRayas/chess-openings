@@ -2,7 +2,9 @@
 
 An interactive catalog, sequencer and practice board for chess opening variations — every named line from the start of the game up to where opening theory hands over to the middlegame.
 
-**Live:** https://kashyaprayas.github.io/chess-openings/
+**Live:** https://chess.kashyaprayas.com
+
+The source is public: fork it and make your own tweaks. The app's sidebar (or the tab bar on phones) links back here.
 
 ## What's inside
 

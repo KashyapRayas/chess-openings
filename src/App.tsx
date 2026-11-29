@@ -3,7 +3,10 @@ import { loadBook, type Book } from './lib/book';
 import { useRoute, href } from './lib/router';
 import { useSettings, type Settings } from './lib/storage';
 import { setSoundEnabled } from './lib/sound';
-import { IconExplore, IconLibrary, IconPractice, IconSettings, Logo } from './components/Icons';
+import { IconExplore, IconGithub, IconLibrary, IconPractice, IconSettings, Logo } from './components/Icons';
+
+/** The public source: anyone can read it, fork it and make their own tweaks. */
+const REPO_URL = 'https://github.com/KashyapRayas/chess-openings';
 import { Spinner } from './components/Parts';
 import { SettingsModal } from './views/SettingsModal';
 import { Explorer } from './views/Explorer';
@@ -55,6 +58,10 @@ export default function App() {
           </a>
         ))}
         <div className="grow" />
+        <a className="nav-item nav-github" href={REPO_URL} target="_blank" rel="noopener noreferrer" title="View the source on GitHub, fork it and make it your own">
+          <IconGithub size={22} />
+          <span>GitHub</span>
+        </a>
         <button className="nav-item" onClick={() => setShowSettings(true)}>
           <IconSettings size={22} />
           <span>Settings</span>
@@ -70,6 +77,10 @@ export default function App() {
             <span>{n.label}</span>
           </a>
         ))}
+        <a className="tab" href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="Source on GitHub">
+          <IconGithub size={22} />
+          <span>GitHub</span>
+        </a>
         <button className="tab" onClick={() => setShowSettings(true)}>
           <IconSettings size={22} />
           <span>Settings</span>
