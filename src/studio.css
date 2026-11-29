@@ -95,7 +95,7 @@ html::-webkit-scrollbar-thumb { background: var(--st-green); border-radius: 9px;
 @media (min-width: 861px) {
   :root {
     --gap: 1px;
-    --board: min(calc(100vh - 2 * var(--strip) - 26px), calc(100vw - var(--side) - var(--panel-w) - 4px - 40px - 34px - 6px));
+    --board: min(calc(100vh - 2 * var(--strip) - 26px), calc(var(--vw) - var(--side) - var(--panel-w) - 4px - 40px - 34px - 6px));
   }
   :root .layout-board { padding: 1px; gap: 1px; align-items: stretch; min-height: 100vh; }
   /* the site's "extremes": spare width becomes blank cells either side */

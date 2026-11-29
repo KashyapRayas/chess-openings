@@ -28,7 +28,8 @@
   --strip: 46px;
   --gap: 20px;
   --tabbar: 0px;
-  --board: min(calc(100vh - 2 * var(--strip) - 40px), calc(100vw - var(--side) - var(--panel-w) - 3 * var(--gap) - 34px));
+  --vw: 100vw; /* replaced at runtime by the page width without the scrollbar (see main.tsx) */
+  --board: min(calc(100vh - 2 * var(--strip) - 40px), calc(var(--vw) - var(--side) - var(--panel-w) - 3 * var(--gap) - 34px));
   --ease: cubic-bezier(0.25, 0.75, 0.35, 1);
   color-scheme: dark;
 }
@@ -605,7 +606,7 @@ input { font: inherit; color: inherit; }
 @media (max-width: 860px) {
   :root {
     --side: 0px; --tabbar: calc(58px + env(safe-area-inset-bottom)); --strip: 38px;
-    --board: min(100vw, calc(100svh - 230px));
+    --board: min(var(--vw), calc(100svh - 230px));
   }
   .sidebar { display: none; }
   .main { margin-left: 0; padding-bottom: var(--tabbar); min-height: 100svh; }
@@ -792,7 +793,7 @@ input { font: inherit; color: inherit; }
 
 /* portrait phones/tablets: keep the pinned board to ~62% of the height so the panel has room */
 @media (max-width: 860px) and (orientation: portrait) and (min-height: 600px) {
-  :root { --board: min(100vw, calc(62svh - 2 * var(--strip))); }
+  :root { --board: min(var(--vw), calc(62svh - 2 * var(--strip))); }
 }
 
 /* engine lines (Stockfish, where masters ran out of games) */
