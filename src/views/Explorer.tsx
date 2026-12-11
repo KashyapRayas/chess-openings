@@ -2,18 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { useApp } from '../App';
 import { Board, ARROW, type Arrow, type Color, type Mark } from '../components/Board';
-import { EvalBar, MoveList, PlayerStrip, Toggle, EcoTag, Figurine, ScoreBar, SectionHead, fmtGames } from '../components/Parts';
+import { EvalBar, MoveList, PlayerStrip, Toggle, EcoTag, Figurine, ScoreBar, SectionHead, fmtGames, MoveIdeaCard, MoveIdeaList, type IdeaItem } from '../components/Parts';
 import { Menu } from '../components/Menu';
 import {
   IconFlip, IconFirst, IconPrev, IconNext, IconLast, IconPlay, IconPause, IconStar, IconShuffle,
   IconPractice, IconEngine, IconBook, IconTree, IconRobot, IconShare, IconChevron, IconReset,
   IconMore, IconInfo, IconCopy, IconFlag, IconMoves, IconLibrary,
 } from '../components/Icons';
-import { useGame, type Ply } from '../lib/game';
+import { useGame, START_FEN, type Ply } from '../lib/game';
 import { engine, useAnalysis, formatEval, type PvLine } from '../lib/engine';
 import { href } from '../lib/router';
 import { useFavorites } from '../lib/storage';
 import { play } from '../lib/sound';
+import { explainMove } from '../lib/commentary';
 import { CATEGORIES, formatSans, formatCp, type Book, type Continuation, type Line } from '../lib/book';
 import { infoFor } from '../lib/descriptions';
 
@@ -321,7 +322,7 @@ export function Explorer({ query }: { query: URLSearchParams }) {
               onPlayPv={(uci) => { setAutoplay(false); for (const u of uci) game.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] }, false); play('move'); }}
             />
           )}
-          {tab === 'about' && <AboutPanel book={book} opening={opening} node={node} pgn={pgn} famSlug={famSlug} onCopy={() => copy(pgn || '*', 'Moves copied')} />}
+          {tab === 'about' && <AboutPanel book={book} opening={opening} node={node} pgn={pgn} famSlug={famSlug} plies={game.plies} cursor={game.cursor} bookPlies={bookPlies} onCopy={() => copy(pgn || '*', 'Moves copied')} />}
         </div>
 
         {/* 3 · what has happened */}
@@ -495,11 +496,30 @@ function MovesPanel({ book, conts, node, ply, family, inBook, nextSan, onPlay, o
 }
 
 /* ---------------- About: the opening and this position ---------------- */
-function AboutPanel({ book, opening, node, pgn, famSlug, onCopy }: { book: Book; opening: Line | null; node: number | null; pgn: string; famSlug?: string; onCopy: () => void }) {
+function AboutPanel({ book, opening, node, pgn, famSlug, plies, cursor, bookPlies, onCopy }: {
+  book: Book; opening: Line | null; node: number | null; pgn: string; famSlug?: string;
+  plies: Ply[]; cursor: number; bookPlies: { san: string; book: boolean; theory: boolean; engine: boolean }[];
+  onCopy: () => void;
+}) {
+  const ideas = useMemo<IdeaItem[]>(() => {
+    const out: IdeaItem[] = [];
+    for (let i = 0; i < Math.min(cursor, plies.length); i++) {
+      const p = plies[i];
+      const fenBefore = i === 0 ? START_FEN : plies[i - 1].fen;
+      const prevTo = i > 0 ? plies[i - 1].to : undefined;
+      const bp = bookPlies[i];
+      const kind = bp?.engine ? 'engine' : bp?.theory ? 'theory' : 'book';
+      out.push({ ply: i, san: p.san, idea: explainMove(fenBefore, p.san, { ply: i, prevTo }), kind });
+    }
+    return out;
+  }, [plies, cursor, bookPlies]);
+  const last = ideas.length ? ideas[ideas.length - 1] : null;
+
   if (!opening) {
     return (
       <div className="about">
         <p className="muted">Make a move to see which opening you're in. Everything here comes from {book.lines.length.toLocaleString()} named lines, extended with the masters' main continuations.</p>
+        {last && <section className="about-block"><div className="about-label">Move idea</div><MoveIdeaCard item={last} heading="Last move" /></section>}
       </div>
     );
   }
@@ -525,6 +545,18 @@ function AboutPanel({ book, opening, node, pgn, famSlug, onCopy }: { book: Book;
         </dl>
         {g > 0 && node !== null && <ScoreBar white={book.whitePct[node]} draw={book.drawPct[node]} games={g} />}
       </section>
+      {last && (
+        <section className="about-block">
+          <div className="about-label">Move idea</div>
+          <MoveIdeaCard item={last} heading="Last move" />
+        </section>
+      )}
+      {ideas.length > 0 && (
+        <section className="about-block">
+          <div className="about-label">Move-by-move ideas</div>
+          <MoveIdeaList items={ideas} current={last?.ply} />
+        </section>
+      )}
       <section className="about-block">
         <div className="about-label">Moves</div>
         <p className="about-pgn">{pgn || '—'}</p>

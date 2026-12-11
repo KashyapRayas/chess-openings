@@ -559,6 +559,67 @@ input { font: inherit; color: inherit; }
 .complete-actions { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .practice .moves-block { height: 22%; min-height: 96px; }
 
+/* opening info inside a drill */
+.fb-alt { background: rgba(247, 198, 49, 0.12); }
+.fb-alt .fb-icon { background: var(--gold); color: #262421; }
+.drill-about { margin: 14px 16px 0; padding: 11px 13px 12px; border-radius: 10px; background: #2a2825; }
+.da-head { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; min-height: 24px; }
+.da-head > svg { color: var(--muted); flex: none; }
+.da-title { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.da-sub { min-width: 0; font-size: 13px; font-weight: 700; color: var(--text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.da-chev { margin-left: auto; color: var(--faint); transition: transform 0.15s var(--ease); }
+.da-chev.open { transform: rotate(90deg); }
+.da-summary { margin: 6px 0 0; color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.da-body { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ideas.compact { gap: 4px; margin: 0 0 10px; }
+.ideas.compact li { font-size: 12.5px; padding-left: 16px; }
+.ideas.compact li::before { width: 5px; height: 5px; top: 6px; left: 3px; }
+.da-line { display: flex; flex-direction: column; gap: 2px; padding: 8px 0 9px; border-top: 1px solid var(--line-soft); }
+.da-line-label { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); }
+.da-line-name { font-size: 13px; font-weight: 700; line-height: 1.35; }
+.da-line-pgn { font-size: 12px; color: var(--muted); line-height: 1.45; font-variant-numeric: tabular-nums; }
+.da-locked { margin: 8px 0 0; padding: 8px 10px; border-radius: 6px; background: var(--btn); color: var(--muted); font-size: 12px; line-height: 1.45; }
+.da-ideas { margin-top: 2px; }
+.da-ideas summary { cursor: pointer; font-size: 12px; font-weight: 800; color: var(--text-2); padding: 6px 0; list-style: none; display: flex; align-items: center; gap: 7px; }
+.da-ideas summary::-webkit-details-marker { display: none; }
+.da-ideas summary::before { content: '›'; color: var(--faint); font-weight: 800; transition: transform 0.15s var(--ease); }
+.da-ideas[open] summary::before { transform: rotate(90deg); }
+.da-ideas summary span { color: var(--muted); font-weight: 700; }
+
+/* the explanation for one move */
+.move-idea-card { margin: 12px 16px 0; padding: 11px 13px 12px; border-radius: 10px; background: rgba(79, 184, 168, 0.08); border: 1px solid rgba(79, 184, 168, 0.22); }
+.mi-head { display: flex; align-items: center; gap: 6px; font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.07em; color: var(--theory); }
+.mi-move { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; margin-top: 5px; }
+.mi-num { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.mi-move .san { font-size: 14px; font-weight: 800; }
+.mi-title { font-size: 13.5px; font-weight: 800; }
+.mi-text { margin: 4px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+.mi-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+.mi-tag { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--theory); background: rgba(79, 184, 168, 0.13); border-radius: 99px; padding: 2px 7px; }
+.about .move-idea-card { margin: 8px 0 0; }
+.about .idea-list { max-height: 260px; }
+
+/* full move-by-move reasoning */
+.idea-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.idea-list li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.idea-list li:last-child { border-bottom: 0; }
+.idea-list li.current { margin: 0 -8px; padding: 7px 8px; border-radius: 6px; background: rgba(79, 184, 168, 0.1); }
+.il-move { display: flex; align-items: baseline; gap: 4px; font-size: 11.5px; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+.il-num { color: var(--faint); }
+.il-move .san { font-size: 12.5px; color: var(--text-2); }
+.il-body { min-width: 0; }
+.il-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; font-weight: 800; color: var(--text); }
+.il-text { display: block; margin-top: 1px; font-size: 12px; line-height: 1.45; color: var(--text-2); }
+.il-kind { font-size: 9.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; padding: 1px 5px; border-radius: 99px; background: var(--btn); color: var(--muted); }
+.il-kind.theory { color: var(--theory); background: rgba(79, 184, 168, 0.13); }
+.il-kind.engine { color: var(--engine); background: rgba(164, 140, 224, 0.14); }
+
+@media (max-width: 860px) {
+  .drill-about { margin: 12px 14px 0; }
+  .move-idea-card { margin: 10px 14px 0; }
+  .idea-list { max-height: 240px; }
+}
+
 /* ---------------- settings modal ---------------- */
 .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 100; display: grid; place-items: center; padding: 16px; animation: fade 0.15s ease-out; }
 .modal { background: var(--panel); border-radius: 12px; width: min(540px, 100%); max-height: 90vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5); animation: rise 0.22s var(--ease); }

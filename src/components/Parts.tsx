@@ -3,7 +3,8 @@ import { THEMES, pieceUrl } from './Board';
 import type { PvLine } from '../lib/engine';
 import { formatEval } from '../lib/engine';
 import type { Settings } from '../lib/storage';
-import { IconBook } from './Icons';
+import type { MoveIdea } from '../lib/commentary';
+import { IconBook, IconHint } from './Icons';
 
 /* ---------- static thumbnail board ---------- */
 export const MiniBoard = memo(function MiniBoard({ fen, settings, flip = false, lastMove }: { fen: string; settings: Settings; flip?: boolean; lastMove?: string }) {
@@ -164,6 +165,55 @@ export function Figurine({ san }: { san: string }) {
   const c = san[0];
   if ('KQRBN'.includes(c)) return <span className="san"><img className="fig" src={pieceUrl('cburnett', 'w', c)} alt={c} draggable={false} />{san.slice(1)}</span>;
   return <span className="san">{san}</span>;
+}
+
+/* ---------- move ideas ---------- */
+export interface IdeaItem {
+  ply: number;
+  san: string;
+  idea: MoveIdea;
+  kind?: 'book' | 'theory' | 'engine';
+}
+
+const ideaMoveNum = (ply: number) => (ply % 2 === 0 ? `${ply / 2 + 1}.` : `${Math.floor(ply / 2) + 1}…`);
+
+/** One move, explained in plain language. */
+export function MoveIdeaCard({ item, heading = 'Move idea' }: { item: IdeaItem; heading?: string }) {
+  return (
+    <div className="move-idea-card">
+      <div className="mi-head"><IconHint size={15} /><span>{heading}</span></div>
+      <div className="mi-move">
+        <span className="mi-num">{ideaMoveNum(item.ply)}</span>
+        <Figurine san={item.san} />
+        <span className="mi-title">{item.idea.title}</span>
+      </div>
+      <p className="mi-text">{item.idea.text}</p>
+      {item.idea.tags.length > 0 && (
+        <div className="mi-tags">{item.idea.tags.map((t) => <span key={t} className="mi-tag">{t}</span>)}</div>
+      )}
+    </div>
+  );
+}
+
+/** A compact, scrollable list of every move's idea in a line. */
+export function MoveIdeaList({ items, current, empty }: { items: IdeaItem[]; current?: number; empty?: string }) {
+  if (!items.length) return empty ? <div className="muted small pad">{empty}</div> : null;
+  return (
+    <ol className="idea-list">
+      {items.map((item, i) => (
+        <li key={i} className={item.ply === current ? 'current' : ''}>
+          <span className="il-move"><span className="il-num">{ideaMoveNum(item.ply)}</span><Figurine san={item.san} /></span>
+          <span className="il-body">
+            <span className="il-title">
+              {item.idea.title}
+              {item.kind && <span className={'il-kind ' + item.kind}>{item.kind === 'book' ? 'book' : item.kind === 'theory' ? 'masters' : 'engine'}</span>}
+            </span>
+            <span className="il-text">{item.idea.text}</span>
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
 }
 
 /* ---------- small UI bits ---------- */

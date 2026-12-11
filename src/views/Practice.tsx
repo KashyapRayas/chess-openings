@@ -2,16 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
 import { useApp } from '../App';
 import { Board, ARROW, type Arrow, type Color, type Mark } from '../components/Board';
-import { MoveList, PlayerStrip, MiniBoard, EcoTag } from '../components/Parts';
-import { IconHint, IconEye, IconReset, IconNext, IconExplore, IconRobot, IconTrophy, IconSearch, IconStar, IconFire, IconCheck, IconClose, IconFlip } from '../components/Icons';
-import { useGame } from '../lib/game';
+import { MoveList, PlayerStrip, MiniBoard, EcoTag, MoveIdeaCard, MoveIdeaList, type IdeaItem } from '../components/Parts';
+import { IconHint, IconEye, IconReset, IconNext, IconExplore, IconRobot, IconTrophy, IconSearch, IconStar, IconFire, IconCheck, IconClose, IconFlip, IconInfo, IconChevron } from '../components/Icons';
+import { useGame, START_FEN } from '../lib/game';
 import { href, go } from '../lib/router';
 import { useFavorites, useProgress, isMastered, type Progress } from '../lib/storage';
 import { play, haptic } from '../lib/sound';
-import { POPULAR } from '../lib/descriptions';
+import { POPULAR, infoFor, type FamilyInfo } from '../lib/descriptions';
+import { explainMove } from '../lib/commentary';
 import { familyProgress } from './Library';
 import { splitName } from './Explorer';
-import { CATEGORIES, formatCp, type Book, type Category, type Family } from '../lib/book';
+import { CATEGORIES, formatCp, type Book, type Category, type Family, type Line } from '../lib/book';
 
 interface DrillSet { title: string; lines: number[]; color: Color; back: string }
 
@@ -46,13 +47,15 @@ export function Practice({ query }: { query: URLSearchParams }) {
   if (!set) return <PracticeHome />;
   const color = (query.get('color') as Color) || set.color;
   const mode = query.get('mode') === 'test' ? 'test' : 'learn';
-  return <Drill set={set} color={color === 'b' ? 'b' : 'w'} mode={mode} query={query} />;
+  const drill = query.get('drill');
+  const initialLine = drill !== null && Number.isFinite(Number(drill)) ? Number(drill) : null;
+  return <Drill set={set} color={color === 'b' ? 'b' : 'w'} mode={mode} query={query} initialLine={initialLine} />;
 }
 
 /* =================== Drill session =================== */
 type Status = 'playing' | 'wrong' | 'complete' | 'learned';
 
-function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode: 'learn' | 'test'; query: URLSearchParams }) {
+function Drill({ set, color, mode, query, initialLine }: { set: DrillSet; color: Color; mode: 'learn' | 'test'; query: URLSearchParams; initialLine: number | null }) {
   const { book, settings } = useApp();
   const [progress, setProgress] = useProgress();
   const game = useGame();
@@ -61,7 +64,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   // through its main line, so it collapses into the deeper line that ends
   // there (and transpositions into one another). Playing that drill covers
   // every named line along the way.
-  const { pool, members, repOf } = useMemo(() => {
+  const { pool, members } = useMemo(() => {
     const byEnd = new Map<string, number[]>();
     for (const id of set.lines) {
       const l = book.lines[id];
@@ -72,14 +75,12 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     }
     const pool: number[] = [];
     const members = new Map<number, number[]>();
-    const repOf = new Map<number, number>();
     for (const ids of byEnd.values()) {
       const rep = ids.reduce((a, b) => (book.lines[b].ply > book.lines[a].ply ? b : a));
       pool.push(rep);
       members.set(rep, ids);
-      for (const id of ids) repOf.set(id, rep);
     }
-    return { pool, members, repOf };
+    return { pool, members };
   }, [set, book, userMinPly]);
   const doneRef = useRef<Set<number>>(new Set());
   const progressRef = useRef<Progress>(progress);
@@ -103,7 +104,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     return list[Math.floor(Math.random() * list.length)];
   }, [pool, book]);
 
-  const [lineId, setLineId] = useState<number>(() => pick());
+  const [lineId, setLineId] = useState<number>(() => (initialLine !== null && pool.includes(initialLine) ? initialLine : pick()));
   const [phase, setPhase] = useState<'learn' | 'test'>(mode);
   const [status, setStatus] = useState<Status>('playing');
   const [mistakes, setMistakes] = useState(0);
@@ -111,7 +112,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   const [hintLevel, setHintLevel] = useState(0);
   const [moveMistakes, setMoveMistakes] = useState(0);
   const [mark, setMark] = useState<Mark | null>(null);
-  const [feedback, setFeedback] = useState<{ kind: 'neutral' | 'good' | 'bad' | 'switch'; text: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: 'neutral' | 'good' | 'bad' | 'alt'; text: string } | null>(null);
   const [userResults, setUserResults] = useState<('ok' | 'bad')[]>([]);
   const [stats, setStats] = useState({ lines: 0, perfect: 0, streak: 0 });
   const [orientation, setOrientation] = useState<Color>(color);
@@ -126,6 +127,28 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   const expected = sans[ply];
   const userPlies = useMemo(() => sans.map((_, i) => i).filter((i) => (i % 2 === 0 ? 'w' : 'b') === color), [sans, color]);
   const userMoves = userPlies.length;
+
+  // In Learn mode show the idea of the move the user is about to play. At all
+  // other times explain the last move on the board, so the opponent's replies
+  // get the same treatment as the user's own moves.
+  const displayIdea = useMemo<IdeaItem | null>(() => {
+    if (status !== 'playing') return null;
+    if (userTurn && phase === 'learn' && expected) {
+      return { ply, san: expected, idea: explainMove(game.fen, expected, { ply, prevTo: game.plies[ply - 1]?.to }) };
+    }
+    if (ply > 0) {
+      const last = game.plies[ply - 1];
+      const fenBefore = ply >= 2 ? game.plies[ply - 2].fen : START_FEN;
+      return { ply: ply - 1, san: last.san, idea: explainMove(fenBefore, last.san, { ply: ply - 1, prevTo: game.plies[ply - 2]?.to }) };
+    }
+    return null;
+  }, [status, userTurn, phase, expected, game.fen, game.plies, ply]);
+
+  const familyInfo = useMemo<FamilyInfo | undefined>(() => infoFor(line.group) ?? infoFor(line.family), [line]);
+  const lineIdeas = useMemo<IdeaItem[]>(() => drillPath.map((n, i) => {
+    const prevTo = i > 0 ? book.uci[drillPath[i - 1]].slice(2, 4) : undefined;
+    return { ply: i, san: book.san[n], idea: explainMove(book.fen(book.parent[n]), book.san[n], { ply: i, prevTo }), kind: plyKind(i) };
+  }), [drillPath, book]); // eslint-disable-line
 
   const curNode = useMemo(() => {
     let n = 0;
@@ -150,7 +173,15 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     setUserResults([]);
     setFeedback(null);
     game.load([], 0);
-  }, [game.load]); // eslint-disable-line
+    // Keep the address bar in step without firing hashchange (which would
+    // remount the session and pick a different line).
+    const o: Record<string, string> = {};
+    query.forEach((v, k) => { o[k] = v; });
+    o.drill = String(id);
+    o.mode = ph;
+    o.color = color;
+    try { history.replaceState(null, '', href('practice', o)); } catch { /* address bar only */ }
+  }, [game.load, query, color]); // eslint-disable-line
 
   // opponent replies from the book
   useEffect(() => {
@@ -183,7 +214,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     const t = setTimeout(() => {
       game.move(sans[ply]);
       setMark(null);
-      setFeedback((f) => (f?.kind === 'switch' ? f : null));
+      setFeedback(null);
     }, ply === 0 ? 650 : 480);
     return () => clearTimeout(t);
   }, [ply, status, lineId, phase, sans.length]); // eslint-disable-line
@@ -207,28 +238,11 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
       setMoveMistakes(0);
       return true;
     }
-    // another book move that stays inside the drill set?
-    if (curNode >= 0) {
-      const child = book.children[curNode].find((k) => book.san[k] === mv!.san);
-      if (child !== undefined) {
-        const alts = [...new Set(book.linesUnder(child).map((id) => repOf.get(id)).filter((id): id is number => id !== undefined))]
-          .filter((id) => book.depth[book.lines[id].drill] > ply && book.isDescendant(book.lines[id].drill, child));
-        if (alts.length) {
-          const p = progressRef.current;
-          const fresh = alts.filter((id) => !isMastered(p[id]));
-          const next = (fresh.length ? fresh : alts)[Math.floor(Math.random() * (fresh.length ? fresh : alts).length)];
-          game.move({ from, to, promotion });
-          setLineId(next);
-          setMark({ square: to, kind: 'book' });
-          setUserResults((r) => [...r, 'ok']);
-          setFeedback({ kind: 'switch', text: `${moveLabel(ply, mv.san)} is also book — switching to ${book.lines[next].name}` });
-          setHintLevel(0);
-          setMoveMistakes(0);
-          return true;
-        }
-      }
-    }
-    // wrong: show it briefly, then take it back
+
+    // A different book move belongs to a different variation. Say where it
+    // leads, then take it back rather than silently switching the drill.
+    const curKey = game.keys[game.keys.length - 1];
+    const alt = book.continuations(curKey).find((x) => x.san === mv!.san);
     game.move({ from, to, promotion }, false);
     play('wrong');
     haptic('bad');
@@ -236,16 +250,23 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
     setMark({ square: to, kind: 'wrong' });
     setMistakes((m) => m + 1);
     setMoveMistakes((m) => m + 1);
-    const masterAlt = curNode >= 0 && (book.alts[curNode] ?? []).some(([s]) => s === mv!.san);
-    setFeedback({ kind: 'bad', text: masterAlt ? `${moveLabel(ply, mv.san)} is a known sideline, but the main line goes elsewhere. Try again.` : `${moveLabel(ply, mv.san)} isn't the move in this line. Try again.` });
+    const altLine = alt
+      ? (alt.nodes.map((n) => book.nearestBelow(n)).find((x): x is Line => !!x) ?? null)
+      : null;
+    setFeedback({
+      kind: alt ? 'alt' : 'bad',
+      text: alt
+        ? `${moveLabel(ply, mv.san)} is a book move, but it leads to ${altLine ? altLine.name : 'a different variation'}. This drill is ${line.name}. Play the move from this line.`
+        : `${moveLabel(ply, mv.san)} isn't the move in this line. Try again.`,
+    });
     setTimeout(() => {
       game.set({ plies: game.stateRef.current.plies.slice(0, ply), cursor: ply });
       setMark(null);
       setStatus('playing');
       if (moveMistakes + 1 >= 2) setHintLevel((h) => Math.max(h, 1));
-    }, 700);
+    }, alt ? 1100 : 700);
     return true;
-  }, [userTurn, game, expected, phase, hintLevel, moveMistakes, ply, curNode, book, repOf]); // eslint-disable-line
+  }, [userTurn, game, expected, phase, hintLevel, moveMistakes, ply, curNode, book, drillPath, line.name]); // eslint-disable-line
 
   const hint = () => {
     if (!userTurn) return;
@@ -276,6 +297,9 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
   const setParam = (k: string, v: string) => {
     const o: Record<string, string> = {};
     query.forEach((val, key) => { o[key] = val; });
+    o.drill = String(lineId);
+    o.mode = phase;
+    o.color = color;
     o[k] = v;
     go('practice', o, true);
   };
@@ -337,19 +361,29 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
           <label className="setting-inline">
             <span className="si-label">Mode</span>
             <span className="seg" role="radiogroup" aria-label="Mode">
-              <button className={mode === 'learn' ? 'active' : ''} onClick={() => setParam('mode', 'learn')} title="See each move first, then play it from memory">Learn</button>
-              <button className={mode === 'test' ? 'active' : ''} onClick={() => setParam('mode', 'test')} title="Play from memory">Test</button>
+              <button className={phase === 'learn' ? 'active' : ''} onClick={() => setParam('mode', 'learn')} title="See each move first, then play it from memory">Learn</button>
+              <button className={phase === 'test' ? 'active' : ''} onClick={() => setParam('mode', 'test')} title="Play from memory">Test</button>
             </span>
           </label>
         </div>
 
         <div className="tab-body drill-body">
+          <DrillAbout
+            line={line}
+            info={familyInfo}
+            pgn={book.pgn(line.drill)}
+            ideas={lineIdeas}
+            current={displayIdea?.ply}
+            defaultOpen={false}
+            spoiler={phase === 'test' && status === 'playing'}
+          />
+
           {status === 'complete' || status === 'learned' ? (
             <CompleteCard
               learned={status === 'learned'} name={line.name} eco={line.eco} pgn={book.pgn(line.drill)}
               masterPly={drillPath.filter((n) => book.isExt(n) && !book.isEngine(n)).length} enginePly={drillPath.filter((n) => book.isEngine(n)).length} mistakes={mistakes} hints={hints}
               streak={progress[lineId]?.streak ?? 0}
-              onNext={() => startLine(pick(lineId), mode)}
+              onNext={() => startLine(pick(lineId), phase)}
               onRetry={() => startLine(lineId, status === 'learned' ? 'test' : phase)}
               onExplore={() => go('explore', { line: lineId, color })}
               onSpar={() => go('explore', { moves: sans.join('.'), spar: color })}
@@ -358,13 +392,13 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
           ) : (
             <>
               {/* status */}
-              <div className={'feedback fb-' + (status === 'wrong' ? 'bad' : feedback?.kind ?? 'neutral')} aria-live="polite">
+              <div className={'feedback fb-' + (feedback?.kind === 'alt' ? 'alt' : status === 'wrong' ? 'bad' : feedback?.kind ?? 'neutral')} aria-live="polite">
                 <div className="fb-icon">
-                  {status === 'wrong' || feedback?.kind === 'bad' ? <IconClose size={22} /> : feedback?.kind === 'good' || feedback?.kind === 'switch' ? <IconCheck size={22} /> : <div className={'turn-dot ' + turn} />}
+                  {feedback?.kind === 'alt' ? <IconInfo size={22} /> : status === 'wrong' || feedback?.kind === 'bad' ? <IconClose size={22} /> : feedback?.kind === 'good' ? <IconCheck size={22} /> : <div className={'turn-dot ' + turn} />}
                 </div>
                 <div className="fb-body">
                   <div className="fb-title">
-                    {status === 'wrong' ? 'Not this one' : userTurn ? (phase === 'learn' ? 'Play the arrow move' : 'Your move') : 'Opponent is playing…'}
+                    {status === 'wrong' ? (feedback?.kind === 'alt' ? 'Different variation' : 'Not this one') : userTurn ? (phase === 'learn' ? 'Play the arrow move' : 'Your move') : 'Opponent is playing…'}
                   </div>
                   <div className="fb-text">
                     {feedback?.text ?? (userTurn
@@ -375,6 +409,13 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
                   </div>
                 </div>
               </div>
+
+              {displayIdea && (
+                <MoveIdeaCard
+                  item={displayIdea}
+                  heading={userTurn && phase === 'learn' ? 'The idea behind this move' : 'Move idea'}
+                />
+              )}
 
               {/* progress */}
               <div className="drill-progress">
@@ -394,7 +435,7 @@ function Drill({ set, color, mode, query }: { set: DrillSet; color: Color; mode:
                 <button className="act" onClick={hint} disabled={!userTurn || phase === 'learn' || hintLevel >= 2}><IconHint size={20} /><span>Hint</span></button>
                 <button className="act" onClick={reveal} disabled={!userTurn}><IconEye size={20} /><span>Show</span></button>
                 <button className="act" onClick={() => startLine(lineId, phase)}><IconReset size={20} /><span>Restart</span></button>
-                <button className="act" onClick={() => startLine(pick(lineId), mode)} disabled={pool.length < 2}><IconNext size={20} /><span>Skip</span></button>
+                <button className="act" onClick={() => startLine(pick(lineId), phase)} disabled={pool.length < 2}><IconNext size={20} /><span>Skip</span></button>
               </div>
             </>
           )}
@@ -453,6 +494,44 @@ function CompleteCard({ learned, name, eco, pgn, masterPly, enginePly, mistakes,
         </div>
       </div>
     </div>
+  );
+}
+
+/* =================== Opening info in the drill =================== */
+function DrillAbout({ line, info, pgn, ideas, current, defaultOpen, spoiler }: {
+  line: Line; info?: FamilyInfo; pgn: string; ideas: IdeaItem[]; current?: number; defaultOpen: boolean; spoiler: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <section className="drill-about">
+      <button className="da-head" onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+        <IconInfo size={16} />
+        <span className="da-title">About this opening</span>
+        <span className="da-sub">{line.group}</span>
+        <IconChevron size={14} className={'da-chev' + (open ? ' open' : '')} />
+      </button>
+      <p className="da-summary">
+        {info?.summary ?? 'A named opening line. Expand this panel to read the plan and the idea behind every move.'}
+      </p>
+      {open && (
+        <div className="da-body">
+          {info && <ul className="ideas compact">{info.ideas.map((i) => <li key={i}>{i}</li>)}</ul>}
+          <div className="da-line">
+            <span className="da-line-label">This drill</span>
+            <span className="da-line-name">{line.name}</span>
+            {!spoiler && <span className="da-line-pgn">{pgn}</span>}
+          </div>
+          {spoiler ? (
+            <p className="da-locked">The moves and move-by-move ideas are hidden while you play from memory. Switch to Learn to read them again.</p>
+          ) : (
+            <details className="da-ideas">
+              <summary>Move-by-move ideas <span>{ideas.length}</span></summary>
+              <MoveIdeaList items={ideas} current={current} />
+            </details>
+          )}
+        </div>
+      )}
+    </section>
   );
 }
 

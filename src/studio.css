@@ -292,6 +292,13 @@ html::-webkit-scrollbar-thumb { background: var(--st-green); border-radius: 9px;
 :root .complete-card { background: var(--st-cell-2); border-radius: 9px; }
 :root .complete-card.perfect { background: linear-gradient(180deg, rgba(0, 160, 132, 0.16), rgba(0, 160, 132, 0.04)); }
 :root .complete-icon { box-shadow: none; }
+:root .fb-alt { background: rgba(192, 138, 0, 0.1); }
+:root .fb-alt .fb-icon { color: #fff; }
+:root .drill-about { background: var(--st-cell-2); border-radius: 9px; }
+:root .move-idea-card { background: rgba(0, 160, 132, 0.06); border-color: rgba(0, 160, 132, 0.18); border-radius: 9px; }
+:root .mi-tag { background: rgba(0, 160, 132, 0.1); color: var(--st-deep); }
+:root .idea-list li.current { background: rgba(0, 160, 132, 0.07); }
+:root .il-kind { background: var(--st-cell-2); }
 
 /* settings */
 :root .modal-back { background: rgba(17, 35, 34, 0.32); backdrop-filter: blur(2px); -webkit-backdrop-filter: blur(2px); }
