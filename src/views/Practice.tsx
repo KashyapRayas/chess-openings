@@ -3,7 +3,7 @@ import { Chess } from 'chess.js';
 import { useApp } from '../App';
 import { Board, ARROW, type Arrow, type Color, type Mark } from '../components/Board';
 import { MoveList, PlayerStrip, MiniBoard, EcoTag, MoveIdeaCard, MoveIdeaList, type IdeaItem } from '../components/Parts';
-import { IconHint, IconEye, IconReset, IconNext, IconExplore, IconRobot, IconTrophy, IconSearch, IconStar, IconFire, IconCheck, IconClose, IconFlip, IconInfo, IconChevron } from '../components/Icons';
+import { IconHint, IconEye, IconReset, IconNext, IconExplore, IconRobot, IconTrophy, IconSearch, IconStar, IconFire, IconCheck, IconClose, IconFlip, IconInfo, IconChevron, IconPlay } from '../components/Icons';
 import { useGame, START_FEN } from '../lib/game';
 import { href, go } from '../lib/router';
 import { useFavorites, useProgress, isMastered, type Progress } from '../lib/storage';
@@ -385,6 +385,7 @@ function Drill({ set, color, mode, query, initialLine }: { set: DrillSet; color:
               streak={progress[lineId]?.streak ?? 0}
               onNext={() => startLine(pick(lineId), phase)}
               onRetry={() => startLine(lineId, status === 'learned' ? 'test' : phase)}
+              onReplay={() => startLine(lineId, 'learn')}
               onExplore={() => go('explore', { line: lineId, color })}
               onSpar={() => go('explore', { moves: sans.join('.'), spar: color })}
               single={pool.length === 1}
@@ -462,9 +463,9 @@ function moveLabel(ply: number, san?: string) {
   return (ply % 2 === 0 ? `${ply / 2 + 1}.` : `${Math.floor(ply / 2) + 1}...`) + san;
 }
 
-function CompleteCard({ learned, name, eco, pgn, masterPly, enginePly, mistakes, hints, streak, onNext, onRetry, onExplore, onSpar, single }: {
+function CompleteCard({ learned, name, eco, pgn, masterPly, enginePly, mistakes, hints, streak, onNext, onRetry, onReplay, onExplore, onSpar, single }: {
   learned: boolean; name: string; eco: string; pgn: string; masterPly: number; enginePly: number; mistakes: number; hints: number; streak: number;
-  onNext: () => void; onRetry: () => void; onExplore: () => void; onSpar: () => void; single: boolean;
+  onNext: () => void; onRetry: () => void; onReplay: () => void; onExplore: () => void; onSpar: () => void; single: boolean;
 }) {
   const perfect = mistakes === 0 && hints === 0;
   return (
@@ -488,6 +489,7 @@ function CompleteCard({ learned, name, eco, pgn, masterPly, enginePly, mistakes,
           <button className="btn btn-green btn-lg" onClick={single ? onRetry : onNext} autoFocus>{single ? 'Practise again' : 'Next line'}</button>
         )}
         <div className="row-gap center">
+          {learned && <button className="btn btn-dark btn-sm" onClick={onReplay}><IconPlay size={16} /> Replay lesson</button>}
           {!learned && !single && <button className="btn btn-dark btn-sm" onClick={onRetry}><IconReset size={16} /> Retry</button>}
           <button className="btn btn-dark btn-sm" onClick={onExplore}><IconExplore size={16} /> Explore</button>
           <button className="btn btn-dark btn-sm" onClick={onSpar}><IconRobot size={16} /> Play on vs engine</button>
